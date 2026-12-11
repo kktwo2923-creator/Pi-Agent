@@ -1136,12 +1136,4 @@
     <string name="settings_hosted_app_removed">Hosted app uninstalled.</string>
     <string name="chat_stats_turns_steps">%1$d turns %2$d steps · %3$s tok/s</string>
     <string name="chat_stats_tokens_cache">%1$s tok · cache hit %2$s</string>
-    <string name="chat_subagent_title">Subagent</string>
-    <string name="chat_subagent_running">Running</string>
-    <string name="chat_subagent_completed">Completed</string>
-    <string name="chat_subagent_background">Background</string>
-    <string name="chat_subagent_result">Result</string>
-    <string name="chat_subagent_expand">Show full result</string>
-    <string name="chat_subagent_collapse">Collapse</string>
-    <string name="chat_subagent_started">Started</string>
 </resources>

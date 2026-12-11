@@ -929,7 +929,9 @@ export const activateAether = async (api: AetherExtensionAPI) => {
 
 	for (const definition of messageTypes(api)) api.registerMessageType(definition);
 
-	api.registerSurface("chat.composer.top", {
+	// Render the live roster as a conversation item so it scrolls with the chat
+	// instead of staying pinned above the composer.
+	api.registerSurface("chat.list.end", {
 		id: "subagents-live",
 		order: 10,
 		render: () => liveAgentsCard(api),

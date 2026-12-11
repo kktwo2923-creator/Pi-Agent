@@ -2117,12 +2117,4 @@
     <string name="settings_extension_operation_elapsed">Прошло: %1$d с. Установка больших пакетов может занять несколько минут.</string>
     <string name="chat_stats_turns_steps">%1$d ходов %2$d шагов · %3$s tok/s</string>
     <string name="chat_stats_tokens_cache">%1$s tok · попаданий в кэш %2$s</string>
-    <string name="chat_subagent_title">Субагент</string>
-    <string name="chat_subagent_running">Выполняется</string>
-    <string name="chat_subagent_completed">Готово</string>
-    <string name="chat_subagent_background">Фон</string>
-    <string name="chat_subagent_result">Результат</string>
-    <string name="chat_subagent_expand">Показать полностью</string>
-    <string name="chat_subagent_collapse">Свернуть</string>
-    <string name="chat_subagent_started">Запущен</string>
 </resources>
