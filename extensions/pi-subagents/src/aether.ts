@@ -623,23 +623,23 @@ function liveAgentsCard(api: AetherExtensionAPI): AetherView {
 		}
 		return api.ui.card([
 			api.ui.row([
-				api.ui.text(`${agent.status === "running" ? "●" : agent.status === "queued" ? "○" : agent.status === "error" || agent.status === "stopped" || agent.status === "aborted" ? "✗" : "✓"} ${agent.displayName}`, { weight: "bold", color }),
+				api.ui.text(`${agent.status === "running" ? "●" : agent.status === "queued" ? "○" : agent.status === "error" || agent.status === "stopped" || agent.status === "aborted" ? "✗" : "✓"} ${agent.displayName}`, { style: "label", weight: "bold", color }),
 				api.ui.text(statusText, { style: "caption", color }),
 			], { arrangement: "space-between", verticalAlignment: "center" }),
 			api.ui.text(agent.description || agent.type, { style: "caption", color: "muted" }),
 			...(stats ? [api.ui.text(stats, { style: "caption", color: "muted" })] : []),
 			api.ui.row(buttons, { wrap: true, rowSpacing: 8 }),
-		], { radius: 14, contentPadding: 12 });
+		], { radius: 12, contentPadding: 10, spacing: 6 });
 	});
 	const remaining = visible.length - rows.length;
-	return api.ui.card([
+	return api.ui.column([
 		api.ui.row([
-			api.ui.text("Agents", { style: "title" }),
+			api.ui.text("Subagents", { style: "label", weight: "bold" }),
 			api.ui.text(`${snapshot.running} running · ${snapshot.queued} queued`, { style: "caption", color: "muted" }),
 		], { arrangement: "space-between", verticalAlignment: "center" }),
 		...rows,
 		...(remaining > 0 ? [api.ui.text(`${remaining} more agent${remaining === 1 ? "" : "s"}`, { style: "caption", color: "muted" })] : []),
-	], { radius: 18, contentPadding: 14 });
+	], { spacing: 8 });
 }
 
 function viewerOverlay(api: AetherExtensionAPI, context: AetherRenderContext): AetherView {
