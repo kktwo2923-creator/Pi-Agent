@@ -1575,6 +1575,10 @@ private fun PendingAssistantTimeline(
             (blockChromeInvocations.isNotEmpty() ||
                 pendingChromeInvocations.isNotEmpty() ||
                 chromeDisplayState.latestPreviewPath.isNotBlank())
+    SubagentInvocationCards(
+        invocations = visiblePendingInvocations.filter { it.isRunning },
+        stateKey = "pending-subagents-$pendingToolInvocationStateKey",
+    )
     val firstAgentModeBlockIndex = blocks.firstAgentModeBlockIndex().let { index ->
         if (index >= 0) index else if (agentModePreviewVisible) blocks.size else -1
     }

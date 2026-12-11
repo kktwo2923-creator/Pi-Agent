@@ -965,4 +965,11 @@
     <string name="settings_extension_operation_elapsed">زمان سپری‌شده: %1$d ثانیه. بسته‌های بزرگ ممکن است چند دقیقه طول بکشند.</string>
     <string name="chat_stats_turns_steps">%1$d نوبت %2$d گام · %3$s tok/s</string>
     <string name="chat_stats_tokens_cache">%1$s tok · برخورد کش %2$s</string>
+    <string name="chat_subagent_title">زیرعامل</string>
+    <string name="chat_subagent_running">در حال اجرا</string>
+    <string name="chat_subagent_completed">تمام شد</string>
+    <string name="chat_subagent_background">پس‌زمینه</string>
+    <string name="chat_subagent_result">نتیجه</string>
+    <string name="chat_subagent_expand">نمایش کامل</string>
+    <string name="chat_subagent_collapse">بستن</string>
 </resources>

@@ -35,6 +35,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.border
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -86,6 +87,7 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.key
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
@@ -958,6 +960,10 @@ private fun AssistantMessageWorkContent(
             )
         }
     }
+    SubagentInvocationCards(
+        invocations = message.toolInvocations + message.reasoningTrace?.toolInvocations.orEmpty(),
+        stateKey = "message-subagents-${message.id}",
+    )
     if (agentModeFrames.isNotEmpty()) {
         AgentModeReplayPanel(
             frames = agentModeFrames,
@@ -968,7 +974,7 @@ private fun AssistantMessageWorkContent(
         )
     } else if (message.reasoningTrace == null) {
         ToolInvocationList(
-            toolInvocations = message.toolInvocations,
+            toolInvocations = message.toolInvocations.filterNot { it.isSubagentInvocation() },
             stateKey = "message-tools-${message.id}",
         )
     }
@@ -1578,6 +1584,163 @@ private fun ReplayStepButton(
                 .size(13.dp)
                 .graphicsLayer { rotationZ = if (reverse) 180f else 0f },
         )
+    }
+}
+
+internal fun ChatToolInvocation.isSubagentInvocation(): Boolean =
+    toolName.equals("Agent", true) || toolName.contains("subagent", true)
+
+private data class SubagentInvocationInfo(
+    val type: String,
+    val description: String,
+    val prompt: String,
+    val background: Boolean,
+    val result: String,
+)
+
+private fun subagentInvocationInfo(invocation: ChatToolInvocation): SubagentInvocationInfo {
+    val args = runCatching { JSONObject(invocation.argumentsJson) }.getOrNull()
+    val rawOutput = invocation.outputJson.trim()
+    val output = runCatching { JSONObject(rawOutput) }.getOrNull()
+    val result = if (output == null) {
+        rawOutput
+    } else {
+        listOf("result", "text", "content", "output", "stdout", "message")
+            .firstNotNullOfOrNull { key ->
+                output.optString(key).trim().takeIf { it.isNotEmpty() && it != "null" }
+            } ?: rawOutput
+    }
+    return SubagentInvocationInfo(
+        type = args?.optString("subagent_type").orEmpty().trim().ifBlank { "Agent" },
+        description = args?.optString("description").orEmpty().trim(),
+        prompt = args?.optString("prompt").orEmpty().trim(),
+        background = args?.optBoolean("run_in_background") == true,
+        result = result.trim(),
+    )
+}
+
+@Composable
+internal fun SubagentInvocationCards(
+    invocations: List<ChatToolInvocation>,
+    stateKey: String,
+) {
+    val subagents = invocations.filter { it.isSubagentInvocation() }
+    if (subagents.isEmpty()) return
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        subagents.forEach { invocation ->
+            key(invocation.id) {
+                SubagentInvocationCard(invocation, "$stateKey-${invocation.id}")
+            }
+        }
+    }
+}
+
+@Composable
+private fun SubagentInvocationCard(
+    invocation: ChatToolInvocation,
+    stateKey: String,
+) {
+    val info = remember(invocation.argumentsJson, invocation.outputJson) {
+        subagentInvocationInfo(invocation)
+    }
+    var expanded by rememberSaveable(stateKey) { mutableStateOf(false) }
+    val running = invocation.isRunning
+    val shape = RoundedCornerShape(14.dp)
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .background(AetherSurfaceHigh)
+            .border(1.dp, AetherOutlineSoft.copy(alpha = 0.7f), shape)
+            .padding(12.dp)
+            .animateContentSize(),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(22.dp)
+                    .clip(CircleShape)
+                    .background(AetherPrimary.copy(alpha = 0.12f)),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = LucideIcons.Blocks,
+                    contentDescription = null,
+                    tint = AetherPrimary,
+                    modifier = Modifier.size(13.dp),
+                )
+            }
+            Row(
+                modifier = Modifier.weight(1f),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+            ) {
+                Text(
+                    text = stringResource(R.string.chat_subagent_title),
+                    style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold),
+                    color = AetherOnSurface,
+                )
+                Text(
+                    text = info.type,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = AetherOnSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            if (info.background) {
+                Text(
+                    text = stringResource(R.string.chat_subagent_background),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = AetherOnSurfaceVariant,
+                )
+            }
+            Text(
+                text = stringResource(
+                    if (running) R.string.chat_subagent_running else R.string.chat_subagent_completed,
+                ),
+                style = MaterialTheme.typography.labelSmall,
+                color = if (running) AetherPrimary else AetherOnSurfaceVariant,
+            )
+        }
+        val headline = info.description.ifBlank { info.prompt }
+        if (headline.isNotBlank()) {
+            Text(
+                text = headline,
+                style = MaterialTheme.typography.bodySmall,
+                color = AetherOnSurfaceVariant,
+                maxLines = if (expanded) Int.MAX_VALUE else 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        if (info.result.isNotBlank()) {
+            Text(
+                text = stringResource(R.string.chat_subagent_result),
+                style = MaterialTheme.typography.labelSmall,
+                color = AetherOnSurfaceVariant.copy(alpha = 0.8f),
+            )
+            Text(
+                text = info.result,
+                style = MaterialTheme.typography.bodySmall,
+                color = AetherOnSurface,
+                maxLines = if (expanded) Int.MAX_VALUE else 4,
+                overflow = TextOverflow.Ellipsis,
+            )
+            if (info.result.length > 160 || info.result.count { it == '\n' } > 3) {
+                Text(
+                    text = stringResource(
+                        if (expanded) R.string.chat_subagent_collapse else R.string.chat_subagent_expand,
+                    ),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = AetherPrimary,
+                    modifier = Modifier.clickable { expanded = !expanded },
+                )
+            }
+        }
     }
 }
 

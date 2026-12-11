@@ -1134,4 +1134,11 @@
     <string name="settings_hosted_app_removed">已卸载轻应用。</string>
     <string name="chat_stats_turns_steps">%1$d 轮 %2$d 步 · %3$s tok/s</string>
     <string name="chat_stats_tokens_cache">%1$s tok · 缓存命中%2$s</string>
+    <string name="chat_subagent_title">子代理</string>
+    <string name="chat_subagent_running">运行中</string>
+    <string name="chat_subagent_completed">已完成</string>
+    <string name="chat_subagent_background">后台</string>
+    <string name="chat_subagent_result">结果</string>
+    <string name="chat_subagent_expand">展开完整结果</string>
+    <string name="chat_subagent_collapse">收起</string>
 </resources>
