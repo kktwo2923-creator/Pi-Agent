@@ -972,4 +972,5 @@
     <string name="chat_subagent_result">نتیجه</string>
     <string name="chat_subagent_expand">نمایش کامل</string>
     <string name="chat_subagent_collapse">بستن</string>
+    <string name="chat_subagent_started">شروع شد</string>
 </resources>

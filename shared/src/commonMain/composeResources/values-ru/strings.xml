@@ -2124,4 +2124,5 @@
     <string name="chat_subagent_result">Результат</string>
     <string name="chat_subagent_expand">Показать полностью</string>
     <string name="chat_subagent_collapse">Свернуть</string>
+    <string name="chat_subagent_started">Запущен</string>
 </resources>

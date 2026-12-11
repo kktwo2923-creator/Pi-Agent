@@ -1588,17 +1588,22 @@ private fun ReplayStepButton(
 }
 
 internal fun ChatToolInvocation.isSubagentInvocation(): Boolean =
-    toolName.equals("Agent", true) || toolName.contains("subagent", true)
+    toolName.equals("Agent", true) ||
+        toolName.equals("get_subagent_result", true) ||
+        toolName.equals("steer_subagent", true) ||
+        toolName.contains("subagent", true)
 
 private data class SubagentInvocationInfo(
     val type: String,
     val description: String,
     val prompt: String,
     val background: Boolean,
+    val startedInBackground: Boolean,
+    val agentId: String,
     val result: String,
 )
 
-private fun subagentInvocationInfo(invocation: ChatToolInvocation): SubagentInvocationInfo {
+internal fun subagentInvocationInfo(invocation: ChatToolInvocation): SubagentInvocationInfo {
     val args = runCatching { JSONObject(invocation.argumentsJson) }.getOrNull()
     val rawOutput = invocation.outputJson.trim()
     val output = runCatching { JSONObject(rawOutput) }.getOrNull()
@@ -1610,12 +1615,20 @@ private fun subagentInvocationInfo(invocation: ChatToolInvocation): SubagentInvo
                 output.optString(key).trim().takeIf { it.isNotEmpty() && it != "null" }
             } ?: rawOutput
     }
+    val startedInBackground = rawOutput.startsWith("Agent started in background.")
+    val agentId = Regex("Agent ID:\\s*([^\\s]+)")
+        .find(rawOutput)
+        ?.groupValues
+        ?.getOrNull(1)
+        .orEmpty()
     return SubagentInvocationInfo(
         type = args?.optString("subagent_type").orEmpty().trim().ifBlank { "Agent" },
         description = args?.optString("description").orEmpty().trim(),
         prompt = args?.optString("prompt").orEmpty().trim(),
-        background = args?.optBoolean("run_in_background") == true,
-        result = result.trim(),
+        background = args?.optBoolean("run_in_background") == true || startedInBackground,
+        startedInBackground = startedInBackground,
+        agentId = agentId,
+        result = if (startedInBackground) "" else result.trim(),
     )
 }
 
@@ -1624,7 +1637,9 @@ internal fun SubagentInvocationCards(
     invocations: List<ChatToolInvocation>,
     stateKey: String,
 ) {
-    val subagents = invocations.filter { it.isSubagentInvocation() }
+    val subagents = invocations
+        .filter { it.isSubagentInvocation() }
+        .distinctBy { it.id }
     if (subagents.isEmpty()) return
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         subagents.forEach { invocation ->
@@ -1701,10 +1716,23 @@ private fun SubagentInvocationCard(
             }
             Text(
                 text = stringResource(
-                    if (running) R.string.chat_subagent_running else R.string.chat_subagent_completed,
+                    when {
+                        running -> R.string.chat_subagent_running
+                        info.startedInBackground -> R.string.chat_subagent_started
+                        else -> R.string.chat_subagent_completed
+                    },
                 ),
                 style = MaterialTheme.typography.labelSmall,
                 color = if (running) AetherPrimary else AetherOnSurfaceVariant,
+            )
+        }
+        if (info.agentId.isNotBlank()) {
+            Text(
+                text = "Agent ID: ${info.agentId}",
+                style = MaterialTheme.typography.labelSmall,
+                color = AetherOnSurfaceVariant.copy(alpha = 0.8f),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
         }
         val headline = info.description.ifBlank { info.prompt }
