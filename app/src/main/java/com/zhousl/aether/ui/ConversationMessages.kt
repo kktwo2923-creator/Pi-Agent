@@ -1593,7 +1593,7 @@ internal fun ChatToolInvocation.isSubagentInvocation(): Boolean =
         toolName.equals("steer_subagent", true) ||
         toolName.contains("subagent", true)
 
-private data class SubagentInvocationInfo(
+internal data class SubagentInvocationInfo(
     val type: String,
     val description: String,
     val prompt: String,
