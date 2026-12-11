@@ -680,18 +680,53 @@ function viewerOverlay(api: AetherExtensionAPI, context: AetherRenderContext): A
 	});
 }
 
+function xmlValue(text: string, tag: string): string {
+	const match = new RegExp(`<${tag}>([\\s\\S]*?)</${tag}>`).exec(text);
+	return match ? match[1].trim() : "";
+}
+
+function formatTokens(value: number): string {
+	if (value >= 1_000_000) return `${(value / 1_000_000).toFixed(1)}M`;
+	if (value >= 1_000) return `${(value / 1_000).toFixed(1)}k`;
+	return `${value}`;
+}
+
 function fallbackActivityCard(api: AetherExtensionAPI, context: AetherRenderContext): AetherView {
 	if (Array.isArray(context.custom_messages)) return null;
 	const latest = context.storage.latestSubagentActivity;
 	if (!latest || typeof latest !== "object" || Array.isArray(latest)) return null;
 	const activity = latest as AetherJsonObject;
-	return api.ui.column([
-		api.ui.card([
-			api.ui.text(typeof activity.title === "string" ? activity.title : "Subagent activity", { style: "label", weight: "bold" }),
-			...(typeof activity.text === "string" && activity.text ? [api.ui.text(activity.text, { maxLines: 6 })] : []),
-		]),
-		api.ui.button("Dismiss", "dismiss-activity", { tone: "neutral" }),
-	], { spacing: 6 });
+	const text = typeof activity.text === "string" ? activity.text : "";
+	if (!text.includes("<task-notification>")) {
+		const title = typeof activity.title === "string" ? activity.title : "Subagent activity";
+		return api.ui.card([
+			api.ui.text(title, { style: "label", weight: "bold" }),
+			api.ui.text(text, { style: "caption", color: "muted", maxLines: 4 }),
+		], { radius: 14, contentPadding: 12, spacing: 6 });
+	}
+	const status = xmlValue(text, "status") || "completed";
+	const summary = xmlValue(text, "summary");
+	const result = xmlValue(text, "result")
+		.replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&quot;/g, '"').replace(/&amp;/g, "&");
+	const usage = xmlValue(text, "usage");
+	const toolUses = xmlValue(usage, "tool_uses");
+	const totalTokens = xmlValue(usage, "total_tokens");
+	const durationMs = xmlValue(usage, "duration_ms");
+	const bad = /error|fail|timeout|abort|stop/i.test(status);
+	const parts = [
+		status,
+		durationMs && Number(durationMs) > 0 ? formatMs(Number(durationMs)) : "",
+		toolUses && Number(toolUses) > 0 ? `tools ${toolUses}` : "",
+		totalTokens && Number(totalTokens) > 0 ? `${formatTokens(Number(totalTokens))} token` : "",
+	].filter(Boolean);
+	return api.ui.card([
+		api.ui.row([
+			api.ui.text(bad ? "!" : "✓", { style: "label", weight: "bold", color: bad ? "error" : "accent" }),
+			api.ui.text(summary.replace(/^Agent\s+"?/, "").replace(/"\s+(completed|timeout|error|stopped|aborted|完成|超时|失败|已停止).*$/, ""), { style: "label", weight: "bold", maxLines: 1 }),
+		], { verticalAlignment: "center" }),
+		...(parts.length ? [api.ui.text(parts.join(" · "), { style: "caption", color: bad ? "error" : "muted" })] : []),
+		...(result ? [api.ui.text(result, { style: "caption", color: "muted", maxLines: 3 })] : []),
+	], { radius: 14, contentPadding: 12, spacing: 5 });
 }
 
 function messageTypes(api: AetherExtensionAPI): AetherMessageTypeDefinition[] {
@@ -929,13 +964,6 @@ export const activateAether = async (api: AetherExtensionAPI) => {
 
 	for (const definition of messageTypes(api)) api.registerMessageType(definition);
 
-	// Render the live roster as a conversation item so it scrolls with the chat
-	// instead of staying pinned above the composer.
-	api.registerSurface("chat.list.end", {
-		id: "subagents-live",
-		order: 10,
-		render: () => liveAgentsCard(api),
-	});
 	api.registerSurface("chat.list.end", {
 		id: "subagents-activity",
 		order: 90,
