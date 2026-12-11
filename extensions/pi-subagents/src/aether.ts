@@ -965,6 +965,11 @@ export const activateAether = async (api: AetherExtensionAPI) => {
 	for (const definition of messageTypes(api)) api.registerMessageType(definition);
 
 	api.registerSurface("chat.list.end", {
+		id: "subagents-live",
+		order: 10,
+		render: () => liveAgentsCard(api),
+	});
+	api.registerSurface("chat.list.end", {
 		id: "subagents-activity",
 		order: 90,
 		render: (context) => fallbackActivityCard(api, context),
