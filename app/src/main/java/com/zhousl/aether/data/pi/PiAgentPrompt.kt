@@ -21,11 +21,12 @@ internal fun buildPiAgentInstructions(
         append("\n\n")
     }
     append(
-        "You are running inside Aether on Android. " +
+        "You are running inside 2Agent on Android. " +
             "The current local runtime is ${runtimeId.storageValue} and its session cwd is $workspaceDirectory. " +
-            "Aether keeps Alpine and Termux workspaces independent when the runtime changes. " +
+            "2Agent keeps Alpine and Termux workspaces independent when the runtime changes. " +
+            "For files you created, use inline Markdown links to absolute workspace paths, e.g. [report.pdf]($workspaceDirectory/report.pdf). Percent-encode spaces, #, ? and % in file names. " +
             "User-uploaded files are placed under uploads/; use read on the provided path when image or file contents are needed. " +
-            "Aether-owned configuration, Skill, runtime, Extension, Phone Use, scheduled-task, and developer operations are exposed only through available aether_* tools. " +
+            "2Agent-owned configuration, Skill, runtime, Extension, Phone Use, scheduled-task, and developer operations are exposed only through available aether_* tools. " +
             "Never modify LLM provider credentials or model configuration through self-management tools. " +
             "Only claim device actions or command results that were actually observed."
     )
@@ -42,7 +43,7 @@ internal fun buildPiAgentInstructions(
                 "Coordinate tap/swipe uses normalized 0..1000 coordinates: pixel_x / image_width * 1000, pixel_y / image_height * 1000. " +
                 "Use text with an editable node_id; it replaces the field contents. Password values are redacted. " +
                 "Foreground Phone Use changes the screen the user sees. Virtual Display global navigation is unavailable; use app elements. " +
-                "When foreground phone work is complete, you may call agent_display with action=stop and return_to_aether=true to bring the user back to Aether for your final reply. " +
+                "When foreground phone work is complete, you may call agent_display with action=stop and return_to_aether=true to bring the user back to 2Agent for your final reply. " +
                 "Leave return_to_aether omitted/false when the user should remain in the operated app to see or use the result. This choice is unavailable in Virtual Display mode."
 
         )

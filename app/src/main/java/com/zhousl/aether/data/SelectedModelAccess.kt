@@ -93,7 +93,7 @@ class SelectedModelAccess(
         val selected = selection(args.optJSONObject("preference") ?: JSONObject())
         val config = selected.config
         val effort = selected.settings.toPiThinkingLevel()
-        require(config.modelId.isNotBlank()) { "Select a model in Aether first." }
+        require(config.modelId.isNotBlank()) { "Select a model in 2Agent first." }
         val identity = listOf(config.providerConfigId, config.piProviderId, config.piApi, config.baseUrl, config.modelId, effort, config.thinkingLevelMap.toSortedMap().toString()).joinToString("\u0000")
         val selectionId = MessageDigest.getInstance("SHA-256").digest(identity.toByteArray()).joinToString("") { "%02x".format(it) }
         val model = JSONObject().put("id", config.modelId).put("name", config.modelId)
@@ -105,13 +105,13 @@ class SelectedModelAccess(
         val expected = JSONObject().put("provider", config.piProviderId).put("id", config.modelId).put("thinkingLevel", effort).put("selectionId", selectionId)
         if (method == "selection") return JSONObject().put("supported", true).put("managed", true).put("streaming", true)
             .put("model", model).put("thinkingLevel", effort).put("selectionId", selectionId).put("usagePricesAvailable", false)
-            .put("reason", "Uses Aether's selected provider/model/effort automatically; credentials remain in the host.")
+            .put("reason", "Uses 2Agent's selected provider/model/effort automatically; credentials remain in the host.")
         require(method == "complete") { "Unsupported managed-app AI operation." }
         val supplied = args.getJSONObject("expected")
         require(listOf("provider", "id", "thinkingLevel", "selectionId").all { supplied.optString(it) == expected.getString(it) }) {
-            "Aether model/effort changed. Review the current selection before continuing; no fallback was chosen."
+            "2Agent model/effort changed. Review the current selection before continuing; no fallback was chosen."
         }
-        require(listOf("apiKey", "api_key", "headers", "baseUrl", "model", "provider", "reasoning", "thinkingLevel", "model_config").none { args.has(it) }) { "Apps cannot override Aether credentials or model settings." }
+        require(listOf("apiKey", "api_key", "headers", "baseUrl", "model", "provider", "reasoning", "thinkingLevel", "model_config").none { args.has(it) }) { "Apps cannot override 2Agent credentials or model settings." }
         val context = args.getJSONObject("context")
         require(context.toString().toByteArray().size <= 900_000) { "App context exceeds its budget. Choose a smaller relevant source; history was not silently truncated." }
         val messages = context.getJSONArray("messages")
@@ -162,9 +162,9 @@ class SelectedModelAccess(
             )
             val detail = DiagnosticRedactor.sanitizeString(error.message.orEmpty(), 300).trim()
             val message = if (detail.isNotEmpty()) {
-                "The selected Aether provider could not complete this request ($detail). No replacement login or model was used."
+                "The selected 2Agent provider could not complete this request ($detail). No replacement login or model was used."
             } else {
-                "The selected Aether provider could not complete this request. No replacement login or model was used."
+                "The selected 2Agent provider could not complete this request. No replacement login or model was used."
             }
             error(message)
         }
@@ -212,9 +212,9 @@ class SelectedModelAccess(
                 ),
             )
             val reason = if (providerDetail.isNotEmpty()) {
-                "The selected Aether provider refused, failed or cancelled the request ($providerDetail)."
+                "The selected 2Agent provider refused, failed or cancelled the request ($providerDetail)."
             } else {
-                "The selected Aether provider refused, failed or cancelled the request."
+                "The selected 2Agent provider refused, failed or cancelled the request."
             }
             throw IllegalArgumentException(reason)
         }

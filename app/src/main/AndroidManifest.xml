@@ -35,7 +35,7 @@
         android:theme="@style/Theme.Aether">
         <service
             android:name=".phoneuse.PhoneUseAccessibilityService"
-            android:label="@string/app_name"
+            android:label="${appLabel}"
             android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE"
             android:exported="true">
             <intent-filter>

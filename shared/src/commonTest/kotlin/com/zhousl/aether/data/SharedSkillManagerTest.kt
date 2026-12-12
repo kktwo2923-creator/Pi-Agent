@@ -13,9 +13,9 @@ class SharedSkillManagerTest {
 
         assertEquals("Create Extension", metadata.name)
         assertEquals("Create Extensions", skill.actionLabel)
-        assertTrue(metadata.description.contains("customize Aether"))
-        assertTrue(skill.markdown.contains("docs/AETHER_EXTENSIONS.md"))
-        assertTrue(skill.markdown.contains("aether.baimoqilin.com/docs/extensions/overview.md"))
+        assertTrue(metadata.description.contains("customize 2Agent"))
+        assertTrue(skill.markdown.contains("$AetherGitHubUrl/blob/main/docs/AETHER_EXTENSIONS.md"))
+        assertTrue(skill.markdown.contains("@baimoqilin/aether-extension-api"))
         assertTrue(skill.markdown.contains("install_package"))
         assertTrue(CreateExtensionSkillId in BuiltInAgentSkillIds)
         assertTrue(AppSettings().defaultSelectedSkillIds.isEmpty())

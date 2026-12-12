@@ -11,6 +11,20 @@ from pathlib import Path
 
 from runtime.agent import Agent, Cancelled, VERSION
 from runtime.providers import Chat
+from workspace_tools import TOOLS, run_tool
+
+
+class WorkspaceAgent(Agent):
+    @property
+    def tools(self):
+        return super().tools + [dict(type='function', name=name, **spec) for name, spec in TOOLS.items()]
+
+    def tool_bash(self, args, k):
+        # Dispatch by the provider's trusted call position, never by a shell argument.
+        if k in self.provider.local_calls:
+            name, params = self.provider.local_calls[k]
+            return run_tool(name, params, self.cfg, self._check_cancel)
+        return super().tool_bash(args, k)
 
 
 def emit(kind, **fields):
@@ -81,6 +95,18 @@ class HostProvider(Chat):
     def __init__(self, replies):
         self.replies = replies
 
+    def digest(self, resp, keep_reasoning=True):
+        items, calls, text = super().digest(resp, keep_reasoning)
+        # Upstream dispatches only bash. Adapt its private execution list, leaving
+        # the assistant transcript and tool IDs intact. No user text becomes shell code.
+        self.local_calls = {}
+        self.index = 0
+        for k, call in enumerate(calls, 1):
+            if call['name'] in TOOLS:
+                self.local_calls[k] = (call['name'], json.loads(call['arguments']))
+                call.update(name='bash', arguments='{"command":""}')
+        return items, calls, text
+
     def send(self, agent, token, kind):
         context = dict(systemPrompt=agent.prompt, messages=to_model(agent.items, agent.cfg['model']),
                        tools=[{key: spec[key] for key in ('name', 'description', 'parameters')} for spec in agent.tools])
@@ -114,20 +140,22 @@ def run(request, root):
                   tool_output_max_chars=request.get('tool_output_max_chars', 40000),
                   progress_updates=request.get('progress_updates', True))
     (session / 'config.json').write_text(json.dumps(config))
-    agent = Agent(session)
+    agent = WorkspaceAgent(session)
     agent.log_to_stderr = False
     agent.start()
     replies = queue.Queue()
     agent.provider = HostProvider(replies)
-    calls = []
+    current = {}
 
     def observer(kind, event):
         if kind == 'tool_start':
-            calls.append(uuid.uuid4().hex)
-            emit('tool', id=calls[-1], name=event['name'], args=event['args'])
+            agent.provider.index += 1
+            name, args = agent.provider.local_calls.get(agent.provider.index, (event['name'], event['args']))
+            current.update(id=uuid.uuid4().hex, name=name, args=args)
+            emit('tool', **current)
         elif kind == 'tool_end':
             output = str(event['result'])
-            emit('tool', id=calls[-1], name=event['name'], args=event['args'], output=output, ok=successful(output))
+            emit('tool', **current, output=output, ok=successful(output))
 
     agent.observer = observer
     messages = request['messages']

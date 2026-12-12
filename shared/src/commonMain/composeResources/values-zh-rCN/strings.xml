@@ -346,6 +346,7 @@
     <string name="settings_version">版本</string>
     <string name="settings_check_for_updates">检查更新</string>
     <string name="settings_website">网站</string>
+    <string name="settings_feedback">问题反馈</string>
     <string name="settings_github">GitHub</string>
     <string name="settings_privacy_policy">隐私政策</string>
     <string name="settings_download_and_install">下载并安装</string>
@@ -1036,7 +1037,7 @@
     <string name="settings_data_import_failed">无法导入设置</string>
     <string name="settings_data_export_failed">无法打开系统分享面板</string>
     <string name="settings_app_data_share_title">2Agent 应用数据</string>
-    <string name="settings_app_data_export_filename">aether-data.json</string>
+    <string name="settings_app_data_export_filename">2Agent-data.json</string>
     <string name="settings_author_name">Zhou-Shilin &amp; Ktwo</string>
     <string name="statistics_average_turn">平均单轮</string>
     <string name="statistics_cached_input">缓存读取</string>

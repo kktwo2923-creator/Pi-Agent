@@ -57,7 +57,7 @@ internal class QueuedTurnRequestBuilder(
             agentModeEnabled = selection.agentModeEnabled,
             chromeEnabled = selection.chromeEnabled,
             providerConfigs = providerConfigs,
-        )
+        ).forSelectedEngine()
     }
 
     private data class QueuedTurnSelection(

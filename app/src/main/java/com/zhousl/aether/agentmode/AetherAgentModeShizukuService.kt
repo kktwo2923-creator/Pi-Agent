@@ -142,7 +142,7 @@ class AetherAgentModeShizukuService @Keep constructor(
 
     override fun attachPreviewSurface(displayId: Int, surface: Surface) {
         val display = displays[displayId]
-            ?: error("Display $displayId is not managed by Aether Phone Use.")
+            ?: error("Display $displayId is not managed by 2Agent Phone Use.")
         synchronized(displayLock(displayId)) {
             previewSurfaces[displayId] = surface
             display.setSurface(surface)
@@ -151,7 +151,7 @@ class AetherAgentModeShizukuService @Keep constructor(
 
     override fun detachPreviewSurface(displayId: Int) {
         val display = displays[displayId]
-            ?: error("Display $displayId is not managed by Aether Phone Use.")
+            ?: error("Display $displayId is not managed by 2Agent Phone Use.")
         synchronized(displayLock(displayId)) {
             previewSurfaces.remove(displayId)
             display.setSurface(imageReaders[displayId]?.surface)
@@ -294,7 +294,7 @@ class AetherAgentModeShizukuService @Keep constructor(
 
     private fun ensureManagedDisplay(displayId: Int) {
         if (!displays.containsKey(displayId)) {
-            error("Display $displayId is not managed by Aether Phone Use.")
+            error("Display $displayId is not managed by 2Agent Phone Use.")
         }
     }
 

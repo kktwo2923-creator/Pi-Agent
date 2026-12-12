@@ -14,9 +14,10 @@ import kotlinx.coroutines.test.runTest
 class SharedAppUpdateServiceTest {
     @Test
     fun parsesPublishedUpdateAndProductUrl() = runTest {
-        val engine = MockEngine {
+        val engine = MockEngine { request ->
+            assertEquals("top.ktwo.twoagent", request.url.parameters["bundleId"])
             respond(
-                content = """{"resultCount":1,"results":[{"version":"1.4.0","trackViewUrl":"https://apps.apple.com/app/id1"}]}""",
+                content = """{"resultCount":1,"results":[{"bundleId":"top.ktwo.twoagent","version":"1.4.0","trackViewUrl":"https://apps.apple.com/app/id1"}]}""",
                 status = HttpStatusCode.OK,
                 headers = headersOf(HttpHeaders.ContentType, "application/json"),
             )
@@ -38,6 +39,18 @@ class SharedAppUpdateServiceTest {
         val status = SharedAppUpdateService(engine).check("1.0")
         assertFalse(status.isPublished)
         assertFalse(status.isUpdateAvailable)
+    }
+
+    @Test
+    fun ignoresOtherAppsAndFallsBackToTheFork() = runTest {
+        val engine = MockEngine {
+            respond("""{"resultCount":1,"results":[{"bundleId":"other.example.app","version":"9.0"}]}""")
+        }
+        val status = SharedAppUpdateService(engine).check("2.1.8")
+        assertFalse(status.isPublished)
+        assertFalse(status.isUpdateAvailable)
+        assertEquals("https://github.com/kktwo2923-creator/Pi-Agent/releases", AetherAppStoreFallbackUrl)
+        assertEquals("https://github.com/kktwo2923-creator/Pi-Agent/issues", AppFeedbackUrl)
     }
 
     @Test

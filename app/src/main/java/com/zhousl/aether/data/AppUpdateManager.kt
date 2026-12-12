@@ -10,14 +10,20 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.json.JSONObject
 
-private const val GithubLatestReleaseUrl =
-    "https://api.github.com/repos/Zhou-Shilin/Aether/releases/latest"
-private const val GithubLatestNightlyRunUrl =
-    "https://api.github.com/repos/Zhou-Shilin/Aether/actions/workflows/build-nightly-apk.yml/runs?branch=main&status=success&per_page=1"
-private const val NightlyArtifactDownloadUrl =
-    "https://nightly.link/Zhou-Shilin/Aether/workflows/build-nightly-apk.yml/main/Aether-nightly.zip"
+internal const val GithubLatestReleaseUrl =
+    "https://api.github.com/repos/$AppGitHubRepository/releases/latest"
+internal const val GithubLatestNightlyRunUrl =
+    "https://api.github.com/repos/$AppGitHubRepository/actions/workflows/build-nightly-apk.yml/runs?branch=main&status=success&per_page=1"
+internal const val NightlyArtifactDownloadUrl =
+    "https://nightly.link/$AppGitHubRepository/workflows/build-nightly-apk.yml/main/2Agent-nightly.zip"
 private const val ApkMimeType = "application/vnd.android.package-archive"
 private const val ZipMimeType = "application/zip"
+
+internal fun isAppUpdateDownloadUrl(url: String, nightly: Boolean): Boolean =
+    if (nightly) url == NightlyArtifactDownloadUrl else url.startsWith("$AppReleasesUrl/download/")
+
+internal fun matchesInstalledPackage(archivePackage: String?, installedPackage: String): Boolean =
+    !archivePackage.isNullOrBlank() && archivePackage == installedPackage
 
 data class AppUpdateRelease(
     val versionName: String,
@@ -37,7 +43,7 @@ class AppUpdateManager(
             .url(GithubLatestReleaseUrl)
             .header("Accept", "application/vnd.github+json")
             .header("X-GitHub-Api-Version", "2022-11-28")
-            .header("User-Agent", "Aether-Android")
+            .header("User-Agent", "2Agent-Android")
             .build()
 
         client.newCall(request).execute().use { response ->
@@ -64,8 +70,10 @@ class AppUpdateManager(
                 }
                 ?.firstOrNull { asset ->
                     val name = asset.optString("name").trim()
-                    name.endsWith(".apk", ignoreCase = true) ||
-                        asset.optString("content_type").equals(ApkMimeType, ignoreCase = true)
+                    val url = asset.optString("browser_download_url").trim()
+                    isAppUpdateDownloadUrl(url, nightly = false) &&
+                        (name.endsWith(".apk", ignoreCase = true) ||
+                            asset.optString("content_type").equals(ApkMimeType, ignoreCase = true))
                 }
                 ?: error("Latest release does not include an APK asset.")
 
@@ -74,7 +82,7 @@ class AppUpdateManager(
                 tagName = tagName.ifBlank { versionName },
                 releaseUrl = releaseJson.optString("html_url").trim(),
                 apkFileName = apkAsset.optString("name").trim().ifBlank {
-                    "Aether-$versionName.apk"
+                    "2Agent-$versionName.apk"
                 },
                 apkDownloadUrl = apkAsset.optString("browser_download_url").trim().ifBlank {
                     error("APK asset did not include a download URL.")
@@ -88,7 +96,7 @@ class AppUpdateManager(
             .url(GithubLatestNightlyRunUrl)
             .header("Accept", "application/vnd.github+json")
             .header("X-GitHub-Api-Version", "2022-11-28")
-            .header("User-Agent", "Aether-Android")
+            .header("User-Agent", "2Agent-Android")
             .build()
 
         client.newCall(request).execute().use { response ->
@@ -109,7 +117,7 @@ class AppUpdateManager(
                 versionName = "Nightly $shortSha",
                 tagName = shortSha,
                 releaseUrl = run.optString("html_url").trim(),
-                apkFileName = "Aether-nightly-$shortSha.apk",
+                apkFileName = "2Agent-nightly-$shortSha.apk",
                 apkDownloadUrl = NightlyArtifactDownloadUrl,
                 isZipArchive = true,
             )
@@ -120,10 +128,13 @@ class AppUpdateManager(
         release: AppUpdateRelease,
         onProgress: (Float?) -> Unit,
     ): Uri {
+        require(isAppUpdateDownloadUrl(release.apkDownloadUrl, release.isZipArchive)) {
+            "The update is not from the 2Agent repository."
+        }
         val request = Request.Builder()
             .url(release.apkDownloadUrl)
             .header("Accept", if (release.isZipArchive) ZipMimeType else ApkMimeType)
-            .header("User-Agent", "Aether-Android")
+            .header("User-Agent", "2Agent-Android")
             .build()
 
         val updatesDirectory = File(context.cacheDir, "updates").apply { mkdirs() }
@@ -136,6 +147,7 @@ class AppUpdateManager(
             val body = response.body ?: error("Download returned an empty response.")
             val contentLength = body.contentLength()
             if (release.isZipArchive) {
+                check(!outputFile.exists() || outputFile.delete()) { "Cannot replace the cached APK." }
                 body.byteStream().use { input ->
                     ZipInputStream(input).use { zip ->
                         var entry = zip.nextEntry
@@ -179,6 +191,13 @@ class AppUpdateManager(
             }
         }
 
+        // A fork may still have historical upstream assets. Never pass another app to the installer.
+        @Suppress("DEPRECATION")
+        val archive = context.packageManager.getPackageArchiveInfo(outputFile.absolutePath, 0)
+        if (!matchesInstalledPackage(archive?.packageName, context.packageName)) {
+            outputFile.delete()
+            error("The downloaded APK does not match this 2Agent installation.")
+        }
         return FileProvider.getUriForFile(
             context,
             "${context.packageName}.fileprovider",
@@ -234,7 +253,7 @@ private fun String.numericVersionParts(): List<Int> =
 
 private fun String.sanitizeFileName(): String =
     replace(Regex("[^A-Za-z0-9._-]+"), "_")
-        .ifBlank { "Aether-update.apk" }
+        .ifBlank { "2Agent-update.apk" }
         .let { value ->
             if (value.lowercase(Locale.US).endsWith(".apk")) value else "$value.apk"
         }

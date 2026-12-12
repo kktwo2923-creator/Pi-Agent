@@ -135,7 +135,12 @@ data class SessionTurnRequest(
     val providerConfigs: List<LlmProviderConfig> = emptyList(),
     val forkPiSession: Boolean = false,
     val piBranchMessageId: String? = null,
-)
+) {
+    /** Apply at the turn boundary, not by clearing the saved chat or draft preferences. */
+    fun forSelectedEngine(): SessionTurnRequest =
+        if (settings.chatEngine.supportsPiHostTools) this
+        else copy(agentModeEnabled = false, chromeEnabled = false, activeMcpServerIds = emptyList())
+}
 
 data class SessionTurnEvent(
     val sessionId: String,
@@ -2079,7 +2084,7 @@ class SessionExecutionManager(
                 else -> if (invocation.isRunning) "Checking Phone Use authorization" else "Checked Phone Use authorization"
             }
 
-            "aether_developer_manage" -> if (invocation.isRunning) "Reading Aether diagnostics" else "Read Aether diagnostics"
+            "aether_developer_manage" -> if (invocation.isRunning) "Reading 2Agent diagnostics" else "Read 2Agent diagnostics"
             else -> if (invocation.isRunning) {
                 "Using ${invocation.toolName}"
             } else {

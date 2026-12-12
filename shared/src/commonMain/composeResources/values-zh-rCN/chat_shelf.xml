@@ -1,0 +1,7 @@
+<resources>
+    <string name="shelf_title">会话文件</string>
+    <string name="shelf_search">搜索文件名、路径或链接标题</string>
+    <string name="shelf_empty">这段对话里还没有文件。助手回复中的工作区文件链接会显示在这里。</string>
+    <string name="shelf_no_results">没有匹配的文件，试试其他关键词。</string>
+    <string name="shelf_limit">仅展示近期回复中至多 100 个文件链接。更早的文件可从原消息打开。</string>
+</resources>

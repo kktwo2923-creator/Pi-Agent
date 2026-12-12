@@ -556,7 +556,7 @@ fun SettingsScreen(
     onReplayOnboarding: () -> Unit,
     onReplayFollowUpOnboarding: () -> Unit,
     onReplayAlpineSetupPreview: () -> Unit,
-    onOpenWebsite: () -> Unit,
+    onOpenFeedback: () -> Unit,
     onOpenGitHub: () -> Unit,
     onOpenPrivacyPolicy: () -> Unit,
     onCheckForUpdates: () -> Unit,
@@ -1355,7 +1355,7 @@ fun SettingsScreen(
             SettingsPage.About -> AboutPage(
                 title = stringResource(R.string.settings_about),
                 appUpdate = appUpdate,
-                onOpenWebsite = onOpenWebsite,
+                onOpenFeedback = onOpenFeedback,
                 onOpenGitHub = onOpenGitHub,
                 onOpenPrivacyPolicy = onOpenPrivacyPolicy,
                 onCheckForUpdates = onCheckForUpdates,
@@ -7086,7 +7086,7 @@ private fun DeveloperSettingsPage(
 private fun AboutPage(
     title: String,
     appUpdate: AppUpdateUiState,
-    onOpenWebsite: () -> Unit,
+    onOpenFeedback: () -> Unit,
     onOpenGitHub: () -> Unit,
     onOpenPrivacyPolicy: () -> Unit,
     onCheckForUpdates: () -> Unit,
@@ -7131,7 +7131,7 @@ private fun AboutPage(
         Spacer(Modifier.height(24.dp))
 
         SettingsCardGroup {
-            AboutInfoRow(label = stringResource(R.string.settings_author), value = "Zhou-Shilin")
+            AboutInfoRow(label = stringResource(R.string.settings_author), value = stringResource(R.string.settings_author_name))
             CardDivider()
             AboutInfoRow(label = stringResource(R.string.settings_version), value = releaseLabel)
             CardDivider()
@@ -7144,15 +7144,15 @@ private fun AboutPage(
             CardDivider()
             SettingsNavRow(
                 icon = Icons.Rounded.Link,
-                title = stringResource(R.string.settings_website),
+                title = stringResource(R.string.settings_feedback),
                 subtitle = "",
-                onClick = onOpenWebsite,
+                onClick = onOpenFeedback,
             )
             CardDivider()
             SettingsNavRow(
                 icon = Icons.Rounded.Link,
                 title = stringResource(R.string.settings_github),
-                subtitle = "",
+                subtitle = "Aether © Zhou-Shilin · GPL-3.0 · 2Agent by Ktwo",
                 onClick = onOpenGitHub,
             )
             CardDivider()

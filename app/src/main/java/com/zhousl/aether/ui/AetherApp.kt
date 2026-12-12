@@ -117,7 +117,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.zhousl.aether.AetherApplication
 import com.zhousl.aether.data.AetherPrivacyPolicyUrl
 import com.zhousl.aether.data.AetherGitHubUrl
-import com.zhousl.aether.data.AetherWebsiteUrl
+import com.zhousl.aether.data.AppFeedbackUrl
 import com.zhousl.aether.data.AgentModeAuthorizationMethod
 import com.zhousl.aether.data.AppLanguage
 import com.zhousl.aether.data.AppSettings
@@ -330,7 +330,7 @@ private fun HostedAppWindowRoot(
                 } else {
                     BackHandler(onBack = onHostedClose)
                     Text(
-                        "This app is unavailable. Open Apps in Aether to review its installation and hosting settings.",
+                        "This app is unavailable. Open Apps in 2Agent to review its installation and hosting settings.",
                         Modifier
                             .statusBarsPadding()
                             .navigationBarsPadding()
@@ -612,10 +612,11 @@ private fun AetherAppContent(
     )
     // Phone Use needs a local runtime only for its workspace and screenshot flow; Termux and Alpine are interchangeable.
     val localRuntimeReadyForAgentMode = effectiveTermuxSetupState.isReady || uiState.alpineSetupState.isReady
-    val agentModeSelected = activeSession?.agentModeEnabled ?: uiState.draftAgentModeEnabled
-    val chromeAvailable = uiState.alpineSetupState.isReady &&
+    val piHostTools = uiState.settings.chatEngine.supportsPiHostTools
+    val agentModeSelected = piHostTools && (activeSession?.agentModeEnabled ?: uiState.draftAgentModeEnabled)
+    val chromeAvailable = piHostTools && uiState.alpineSetupState.isReady &&
         uiState.settings.alpinePackageProfiles["chrome"]?.installed == true
-    val chromeSelected = activeSession?.chromeEnabled ?: uiState.draftChromeEnabled
+    val chromeSelected = piHostTools && (activeSession?.chromeEnabled ?: uiState.draftChromeEnabled)
     val conversationModelOptions = remember(uiState.providerConfigs) {
         uiState.providerConfigs.availableModelOptions()
     }
@@ -930,7 +931,7 @@ private fun AetherAppContent(
                 onRenameSession = viewModel::renameSession,
                 onExportSession = { session ->
                     pendingSessionExportId = session.id
-                    sessionExportLauncher.launch("${session.title.ifBlank { "aether-session" }}.json")
+                    sessionExportLauncher.launch("${session.title.ifBlank { "2Agent-session" }}.json")
                 },
                 onDeleteSession = viewModel::deleteSession,
                 onSettingsSelected = {
@@ -1041,8 +1042,25 @@ private fun AetherAppContent(
                     ) {
                         ConversationScreen(
                     engineSelector = {
-                        if (!com.zhousl.aether.BuildConfig.SHOWCASE_MODE && uiState.settings.showEngineSelector) {
-                            ChatEngineSelector(uiState.settings.chatEngine, !isCurrentSessionRunning, viewModel::selectChatEngine)
+                        if (!com.zhousl.aether.BuildConfig.SHOWCASE_MODE) {
+                            ChatDeliveryShelf(
+                                sessionKey = uiState.currentSessionId,
+                                workspace = currentRuntimeWorkspaceDirectory,
+                                otherWorkspace = currentWorkspaceDirectory,
+                                repliesNewestFirst = {
+                                    currentMessages.asReversed().mapNotNull { message ->
+                                        message.text.takeIf {
+                                            message.author == MessageAuthor.Agent && !message.isIncomplete &&
+                                                message.displayKind == MessageDisplayKind.Standard && it.isNotBlank()
+                                        }
+                                    }
+                                },
+                                onPreview = { previewPath = it },
+                            ) {
+                                if (uiState.settings.showEngineSelector) {
+                                    ChatEngineSelector(uiState.settings.chatEngine, !isCurrentSessionRunning, viewModel::selectChatEngine)
+                                }
+                            }
                         }
                     },
                     conversationStateKey = uiState.currentSessionId,
@@ -1071,7 +1089,7 @@ private fun AetherAppContent(
                     selectedMcpServerIds = emptyList(),
                     // Keep Phone Use discoverable when Accessibility still needs to be
                     // granted; selecting it is the explicit action that requests access.
-                    agentModeAvailable = uiState.settings.agentModeAuthorizationEnabled &&
+                    agentModeAvailable = piHostTools && uiState.settings.agentModeAuthorizationEnabled &&
                         localRuntimeReadyForAgentMode,
                     agentModeSelected = agentModeSelected,
                     agentModeDisplayState = uiState.agentModeDisplayState,
@@ -1293,7 +1311,7 @@ private fun AetherAppContent(
                         showAppDataExportWarning = true
                     },
                     onExportLogs = {
-                        logExportLauncher.launch("aether-logs.txt")
+                        logExportLauncher.launch("2Agent-logs.txt")
                     },
                     onOpenAppPermissions = {
                         startTermuxSetupAction("settings_app_permissions") { openAppPermissionSettings(context) }
@@ -1321,7 +1339,7 @@ private fun AetherAppContent(
                     onReplayOnboarding = viewModel::openOnboardingFromSettings,
                     onReplayFollowUpOnboarding = viewModel::openFollowUpOnboardingFromSettings,
                     onReplayAlpineSetupPreview = viewModel::openDeveloperAlpineSetupPreview,
-                    onOpenWebsite = { openExternalUrl(context, AetherWebsiteUrl) },
+                    onOpenFeedback = { openExternalUrl(context, AppFeedbackUrl) },
                     onOpenGitHub = { openExternalUrl(context, AetherGitHubUrl) },
                     onOpenPrivacyPolicy = { openExternalUrl(context, AetherPrivacyPolicyUrl) },
                     onCheckForUpdates = viewModel::checkForUpdates,
@@ -1400,7 +1418,7 @@ private fun AetherAppContent(
                     TextButton(
                         onClick = {
                             showAppDataExportWarning = false
-                            appDataExportLauncher.launch("aether-data.json")
+                            appDataExportLauncher.launch("2Agent-data.json")
                         },
                     ) {
                         Text(stringResource(R.string.common_export))

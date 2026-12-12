@@ -1,0 +1,7 @@
+<resources>
+    <string name="shelf_title">فایل‌های گفتگو</string>
+    <string name="shelf_search">جستجوی نام، مسیر یا عنوان پیوند</string>
+    <string name="shelf_empty">پیوندهای فایل‌های فضای کاری در پاسخ‌های دستیار اینجا نمایش داده می‌شوند.</string>
+    <string name="shelf_no_results">فایلی پیدا نشد. عبارت دیگری را امتحان کنید.</string>
+    <string name="shelf_limit">تا ۱۰۰ پیوند از پاسخ‌های اخیر نمایش داده می‌شود. فایل‌های قدیمی‌تر را از پیام اصلی باز کنید.</string>
+</resources>

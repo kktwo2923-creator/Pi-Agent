@@ -95,7 +95,7 @@ fun HostedAppsOverlay(manager: HostedApps, selected: HostedApp, onClose: () -> U
     LaunchedEffect(manager) {
         try { manager.prepareWebView().await(); webViewReady = true }
         catch (error: kotlinx.coroutines.CancellationException) { throw error }
-        catch (_: Exception) { status = "Android WebView could not initialize. Close and reopen Aether; saved app data is retained." }
+        catch (_: Exception) { status = "Android WebView could not initialize. Close and reopen 2Agent; saved app data is retained." }
     }
     // Feature probes and construction must follow async startup, or they can force
     // its remaining initialization work back onto the main thread.
@@ -229,7 +229,7 @@ fun HostedAppsOverlay(manager: HostedApps, selected: HostedApp, onClose: () -> U
                             } catch (error: IllegalStateException) {
                                 runCatching { respond(JSONObject().put("ok", false).put("error", error.message?.take(600) ?: "App capability failed.")) }
                             } catch (_: Exception) {
-                                runCatching { respond(JSONObject().put("ok", false).put("error", "Aether could not complete this app request. Check its selected provider and permission; credentials were not exposed or replaced.")) }
+                                runCatching { respond(JSONObject().put("ok", false).put("error", "2Agent could not complete this app request. Check its selected provider and permission; credentials were not exposed or replaced.")) }
                             } finally { requests.remove(id) }
                         }
                         requests[id] = job

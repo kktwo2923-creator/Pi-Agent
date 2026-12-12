@@ -486,5 +486,5 @@ internal class PhoneUseOverlayController(
     private fun dp(value: Int): Int = (value * density).roundToInt()
     private fun motionDuration(millis: Long): Long = if (ValueAnimator.areAnimatorsEnabled()) millis else 0
 
-    companion object { const val WINDOW_PREFIX = "Aether Phone Use" }
+    companion object { const val WINDOW_PREFIX = "2Agent Phone Use" }
 }

@@ -347,6 +347,7 @@
     <string name="settings_version">Version</string>
     <string name="settings_check_for_updates">Check for updates</string>
     <string name="settings_website">Website</string>
+    <string name="settings_feedback">Feedback</string>
     <string name="settings_github">GitHub</string>
     <string name="settings_privacy_policy">Privacy Policy</string>
     <string name="settings_download_and_install">Download and install</string>
@@ -1038,7 +1039,7 @@
     <string name="settings_data_import_failed">Couldn&apos;t import settings</string>
     <string name="settings_data_export_failed">Couldn&apos;t open the share sheet</string>
     <string name="settings_app_data_share_title">2Agent app data</string>
-    <string name="settings_app_data_export_filename">aether-data.json</string>
+    <string name="settings_app_data_export_filename">2Agent-data.json</string>
     <string name="settings_author_name">Zhou-Shilin &amp; Ktwo</string>
     <string name="statistics_average_turn">Average turn</string>
     <string name="statistics_cached_input">Cached read</string>

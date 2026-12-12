@@ -1378,7 +1378,7 @@ fun IosComposeApp(
         fun ensureBackgroundExecution(target: SharedSessionUiState) {
             if (backgroundLeases[target.id]?.isActive == true) return
             backgroundLeases.remove(target.id)?.end()
-            backgroundLeases[target.id] = backgroundExecutionManager.begin("Aether Agent") {
+            backgroundLeases[target.id] = backgroundExecutionManager.begin("2Agent") {
                 target.job?.cancel()
                 target.job = null
                 appScope.launch {
@@ -1979,10 +1979,7 @@ fun IosComposeApp(
             val config = resolveProviderForModel(requestedKey, fallbackModelKey)
             val freeHand = sharedAppSettings.chatEngine == ChatEngine.FreeHand
             val turnOptions = sharedAppSettings.freeHandOptions
-            if (freeHand && chromeEnabled) {
-                transientMessage = "FreeHand 使用本地终端，请先关闭 Chrome，或切回 Pi。"
-                return
-            }
+            // Chrome stays selected for Pi. FreeHand has no host dispatch and runs without it.
             val shouldGenerateTitle = target.isDraft
             if (target.isDraft) {
                 target.id = "aether-session-${platformRandomUuid()}"
@@ -2917,7 +2914,7 @@ fun IosComposeApp(
                         }
                         handleSharedExtensionHostCall(mapped, nested)
                     }
-                    else -> error("Unsupported Aether extension host method on this platform: " + method)
+                    else -> error("Unsupported 2Agent extension host method on this platform: " + method)
                 }
 
         val extensionManager = remember(extensionBridgeClient) {
@@ -3639,7 +3636,7 @@ fun IosComposeApp(
                                 historyStore?.setCurrentSession(sessionId)
                                 val data = manager.exportJson().encodeToByteArray()
                                 platformServices.exportFile(
-                                    "aether-backup.json",
+                                    "2Agent-backup.json",
                                     "application/json",
                                     data,
                                 )
@@ -3717,7 +3714,7 @@ fun IosComposeApp(
                                     settings = sharedAppSettings,
                                 )
                                 platformServices.exportFile(
-                                    "aether-diagnostics.txt",
+                                    "2Agent-diagnostics.txt",
                                     "text/plain",
                                     text.encodeToByteArray(),
                                 )
@@ -3931,14 +3928,14 @@ fun IosComposeApp(
                             persistSession()
                         }
                     },
-                    mcpServers = mcpServers.filter { it.enabled },
-                    activeMcpServerIds = activeMcpServerIds,
+                    mcpServers = if (sharedAppSettings.chatEngine.supportsPiHostTools) mcpServers.filter { it.enabled } else emptyList(),
+                    activeMcpServerIds = if (sharedAppSettings.chatEngine.supportsPiHostTools) activeMcpServerIds else emptyList(),
                     onMcpServerSelected = { _, _ -> },
-                    chromeAvailable = capabilities.alpineChrome,
-                    chromeEnabled = chromeEnabled,
+                    chromeAvailable = sharedAppSettings.chatEngine.supportsPiHostTools && capabilities.alpineChrome,
+                    chromeEnabled = sharedAppSettings.chatEngine.supportsPiHostTools && chromeEnabled,
                     chromeManager = chromeManager,
                     onChromeSelected = { selected ->
-                        chromeEnabled = selected && capabilities.alpineChrome
+                        chromeEnabled = selected && capabilities.alpineChrome && sharedAppSettings.chatEngine.supportsPiHostTools
                         chromeManager.enabled = chromeEnabled
                         appScope.launch { persistSession() }
                     },
@@ -4517,7 +4514,7 @@ private suspend fun buildSharedDiagnosticLogText(
     val lastCrash = SharedDiagnosticLogger.readLastCrashText()
     val device = platform.UIKit.UIDevice.currentDevice
     return buildString {
-        appendLine("Aether diagnostic log")
+        appendLine("2Agent diagnostic log")
         appendLine("platform=ios")
         appendLine("osVersion=${device.systemName} ${device.systemVersion}")
         appendLine("device=${device.model}")
@@ -4759,7 +4756,7 @@ private fun String.sanitizeSharedExportFileName(): String = trim()
     .replace(Regex("[\\\\/:*?\"<>|]+"), "-")
     .trim('.', ' ', '-')
     .take(80)
-    .ifBlank { "aether-session" }
+    .ifBlank { "2Agent-session" }
 
 private val Base64Alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
 
@@ -6115,6 +6112,23 @@ private fun SharedChatScreen(
     val fileSavedMessage = stringResource(Res.string.file_saved)
     val fileCouldNotSaveMessage = stringResource(Res.string.file_could_not_save)
     val aetherFileName = stringResource(Res.string.chat_aether_file)
+    fun previewDelivery(path: String) {
+        scope.launch {
+            runSharedAppCatching {
+                val bytes = runtime.fileSystem.read(path, 128L * 1024 * 1024)
+                val name = path.substringAfterLast('/').ifBlank { aetherFileName }
+                val mimeType = sharedMimeTypeForPath(path)
+                if (platformServices.previewFile(name, mimeType, bytes)) null
+                else platformServices.exportFile(name, mimeType, bytes)
+            }.onSuccess { exported ->
+                when (exported) {
+                    true -> onTransientMessage(fileSavedMessage)
+                    false -> onTransientMessage(fileCouldNotSaveMessage)
+                    null -> Unit
+                }
+            }.onFailure { onTransientMessage(attachmentPreviewFailedMessage) }
+        }
+    }
     val conversationContentKey = remember(
         visibleMessages,
         pendingTurns,
@@ -6460,28 +6474,9 @@ private fun SharedChatScreen(
                                             onTransientMessage(unableToOpenLinkMessage)
                                         }
                                     } else {
-                                        scope.launch {
-                                            val path = deliveryFilePath(target, runtime.workspaceRoot)
-                                            if (path == null) {
-                                                onTransientMessage(attachmentPreviewFailedMessage)
-                                                return@launch
-                                            }
-                                            runSharedAppCatching {
-                                                val bytes = runtime.fileSystem.read(path, 128L * 1024 * 1024)
-                                                val name = path.substringAfterLast('/').ifBlank { aetherFileName }
-                                                val mimeType = sharedMimeTypeForPath(path)
-                                                if (platformServices.previewFile(name, mimeType, bytes)) null
-                                                else platformServices.exportFile(name, mimeType, bytes)
-                                            }.onSuccess { exported ->
-                                                when (exported) {
-                                                    true -> onTransientMessage(fileSavedMessage)
-                                                    false -> onTransientMessage(fileCouldNotSaveMessage)
-                                                    null -> Unit
-                                                }
-                                            }.onFailure {
-                                                onTransientMessage(fileCouldNotSaveMessage)
-                                            }
-                                        }
+                                        val path = deliveryFilePath(target, runtime.workspaceRoot)
+                                        if (path == null) onTransientMessage(attachmentPreviewFailedMessage)
+                                        else previewDelivery(path)
                                     }
                                     },
                                     sessionTotalTokens = sessionTotalTokens,
@@ -6520,7 +6515,25 @@ private fun SharedChatScreen(
                     }
                 }
                 ConversationTopBar(
-                    engineSelector = engineSelector,
+                    engineSelector = {
+                        if (LocalShowcaseControls.current == null) {
+                            ChatDeliveryShelf(
+                                sessionKey = selectedSessionId,
+                                workspace = runtime.workspaceRoot,
+                                repliesNewestFirst = {
+                                    dismissKeyboard()
+                                    visibleMessages.asReversed().mapNotNull { message ->
+                                        message.text.takeIf {
+                                            !message.fromUser && !message.isError && !message.isStreaming &&
+                                                message.displayKind == SharedMessageDisplayKind.Standard && it.isNotBlank()
+                                        }
+                                    }
+                                },
+                                onPreview = { previewDelivery(it) },
+                                engineSelector = engineSelector,
+                            )
+                        } else engineSelector()
+                    },
                     modifier = Modifier.align(Alignment.TopCenter),
                     onHeightChanged = { topBarBodyHeightPx = it },
                     onMenu = {
@@ -8380,7 +8393,7 @@ internal fun sharedReasoningToolStatus(tool: SharedChatToolInvocation): String {
             "refresh_displays" -> if (running) "Refreshing Agent Mode displays" else "Refreshed Agent Mode displays"
             else -> if (running) "Checking Agent Mode authorization" else "Checked Agent Mode authorization"
         }
-        "aether_developer_manage" -> if (running) "Reading Aether diagnostics" else "Read Aether diagnostics"
+        "aether_developer_manage" -> if (running) "Reading 2Agent diagnostics" else "Read 2Agent diagnostics"
         else -> if (running) "Using ${tool.name}" else "Used ${tool.name}"
     }
 }

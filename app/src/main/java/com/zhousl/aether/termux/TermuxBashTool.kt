@@ -106,7 +106,7 @@ class TermuxBashTool(
         if (!hasRunCommandPermission()) {
             return@withContext TermuxSetupState(
                 issue = TermuxSetupIssue.PermissionMissing,
-                detail = "Grant 'Run commands in Termux environment' to Aether.",
+                detail = "Grant 'Run commands in Termux environment' to 2Agent.",
             )
         }
 
@@ -132,7 +132,7 @@ class TermuxBashTool(
                 json.optString("errmsg").contains("rejected", ignoreCase = true) -> {
                 TermuxSetupState(
                     issue = TermuxSetupIssue.ExternalAppsDisabled,
-                    detail = "In Termux, paste the setup command to enable allow-external-apps, then return to Aether.",
+                    detail = "In Termux, paste the setup command to enable allow-external-apps, then return to 2Agent.",
                 )
             }
 
@@ -587,8 +587,8 @@ class TermuxBashTool(
             return buildSetupErrorResult(
                 command = command,
                 workingDirectory = workingDirectory,
-                message = "Aether does not have Termux RUN_COMMAND permission.",
-                hint = "Grant 'Run commands in Termux environment' to Aether in Android Settings.",
+                message = "2Agent does not have Termux RUN_COMMAND permission.",
+                hint = "Grant 'Run commands in Termux environment' to 2Agent in Android Settings.",
             )
         }
 
@@ -636,10 +636,10 @@ class TermuxBashTool(
             putExtra(TermuxContract.RunCommandWorkdirExtra, workingDirectory)
             putExtra(TermuxContract.RunCommandBackgroundExtra, true)
             putExtra(TermuxContract.RunCommandPendingIntentExtra, pendingIntent)
-            putExtra(TermuxContract.RunCommandLabelExtra, "Aether bash")
+            putExtra(TermuxContract.RunCommandLabelExtra, "2Agent bash")
             putExtra(
                 TermuxContract.RunCommandDescriptionExtra,
-                "Runs a bash command requested by the Aether Android agent.",
+                "Runs a bash command requested by the 2Agent Android agent.",
             )
         }
 
@@ -655,7 +655,7 @@ class TermuxBashTool(
                     command = command,
                     workingDirectory = workingDirectory,
                     message = "Termux rejected the RUN_COMMAND request.",
-                    hint = "Paste the Aether Termux setup command inside Termux to enable allow-external-apps.",
+                    hint = "Paste the 2Agent Termux setup command inside Termux to enable allow-external-apps.",
                 )
             } else {
                 val result = if (awaitTimeoutMillis == null) {
@@ -672,7 +672,7 @@ class TermuxBashTool(
                                 command = command,
                                 workingDirectory = workingDirectory,
                                 message = "Timed out waiting for Termux to reply.",
-                                hint = "Open Termux once, paste the Aether Termux setup command, then refresh.",
+                                hint = "Open Termux once, paste the 2Agent Termux setup command, then refresh.",
                             )
                         }
                 }
@@ -1469,7 +1469,7 @@ internal object TermuxContract {
     const val ResultExitCodeExtra = "exitCode"
     const val ResultErrExtra = "err"
     const val ResultErrmsgExtra = "errmsg"
-    const val ExecutionIdExtra = "com.baimoqilin.aether.termux.EXECUTION_ID"
+    const val ExecutionIdExtra = "${BuildConfig.APPLICATION_ID}.termux.EXECUTION_ID"
     const val PrefixDirectory = "/data/data/com.termux/files/usr"
     const val BashPath = "$PrefixDirectory/bin/bash"
     const val HomeDirectory = "/data/data/com.termux/files/home"

@@ -15,13 +15,13 @@ internal fun buildSharedPiAgentInstructions(
         append("\n\n")
     }
     append(
-        "You are running inside Aether on iOS. Pi AI provides model and provider access, " +
+        "You are running inside 2Agent on iOS. Pi AI provides model and provider access, " +
             "Pi Agent Core runs the agent loop, and Pi Coding Agent owns tools, Skills, Extensions, sessions, retry, and compaction. " +
             "Use available tools instead of guessing about local state. " +
             "The default workspace for this chat is $workspaceDirectory. " +
             "User-uploaded files are under attachments/. Use read when inspection is needed; read returns image content for supported image files. " +
             "When linking a local file for the user to preview or share, use a Markdown link with a file:// target and the absolute path, " +
-            "for example [report.pdf](file:///absolute/path/report.pdf). Do not use another URI scheme for local file links. " +
+            "for example [report.pdf](file://$workspaceDirectory/report.pdf). Percent-encode spaces, #, ? and % in file names. Do not use another URI scheme for local file links. " +
             "Only claim commands or actions that were actually performed."
     )
 }

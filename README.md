@@ -6,131 +6,28 @@
 
 <h1 align="center">2Agent</h1>
 
-<p align="center">
-  <strong>Soar with local AI.</strong><br>
-  A stunning, localized, highly extensible general-purpose AI Agent for Android, iOS and macOS.
-</p>
+[简体中文](README_zh.md) · [2Agent releases](https://github.com/kktwo2923-creator/Pi-Agent/releases) · [Builds](https://github.com/kktwo2923-creator/Pi-Agent/actions/workflows/build-pi-agent-apk.yml) · [Issues](https://github.com/kktwo2923-creator/Pi-Agent/issues)
 
-<p align="center">
-  <a href="README_zh.md">中文</a> •
-  <a href="#-visuals--experience">Visuals & Experience</a> •
-  <a href="#-high-extensibility">Extensions</a> •
-  <a href="#-core-features">Core Features</a> •
-  <a href="https://aether.baimoqilin.com/docs">Documentation</a>
-</p>
+**One conversation, two engines.** Switch between Pi and FreeHand below the model name. Both use the same conversation, model settings, selected skill instructions and Alpine `/workspace`. Pi’s Termux directory remains separate.
 
-<p align="center">
-  <a href="https://apps.apple.com/app/id6793855391">
-    <img alt="Download on the App Store" height="48" src="public/badge-appstore.svg" />
-  </a>
-  &nbsp;
-  <a href="https://github.com/Zhou-Shilin/Aether/releases">
-    <img alt="Get the APK on GitHub" height="48" src="public/badge-android.svg" />
-  </a>
-</p>
+## Get started
 
-<p align="center">
-  <table>
-    <tr>
-      <td><img src="public/welcome.jpg" width="280"></td>
-      <td><img src="public/agentmode.jpg" width="280"></td>
-      <td><img src="public/chat.jpg" width="280"></td>
-      <td><img src="public/research.jpg" width="280"></td>
-    </tr>
-  </table>
-</p>
+1. Use a signed APK from this repository’s Releases, or [build from source](docs/BUILD-2AGENT.md) if none is available. Unsigned CI artifacts are not installable. Android 8.0+, arm64-v8a, `top.ktwo.twoagent`. The app coexists with Aether and does not import its data automatically.
+2. Configure a model and initialize Alpine. The bundled FreeHand engine installs Python 3 on first use if missing. Adjust turn, timeout and output limits in Engines & workspace.
+3. Ask for a Markdown link such as `[Report](/workspace/report.pdf)`. Tap the folder in the chat header to search by file name, path or link label and open the preview.
 
----
+## Chat files
 
-## 🌪️ Aether 
+On demand, the panel indexes explicit Markdown files and images in completed assistant replies from the current chat. It deduplicates newest first, up to 100 entries and one million characters. This is not a filesystem scan, a backup or per-chat storage. Use absolute paths and percent-encode spaces, `#`, `?` and `%`. Both `twoagent://workspace/` and `minis://workspace/` mean this app’s own `/workspace/`, never Minis data or actions.
 
-> "When the great Peng bird journeys to the Southern Ocean, it flaps the water for three thousand miles, spiraling upward on a whirlwind (*Aether/Fuyao*) to ninety thousand miles, and travels for six months before resting."
+## Tools
 
-**Aether** is dedicated to bringing a modern, local AI Agent experience to mobile and desktop devices (Android, iOS, and macOS). Built on top of the Pi framework, it pairs a minimalist, polished UI with immense extensibility, seamless tool calling, and full extension ecosystem support.
+Pi provides extensions, subagents, MCP, Chrome and Phone Use where installed and authorized. FreeHand retains the saved Pi choices without executing them. It exposes `bash`, `read`, `write`, `edit`, `ls`, `find` and `grep`. Dedicated text tools handle UTF-8 files up to 1 MiB, unique exact edits, filename globs and literal searches. Their options differ from Pi’s. The Alpine shell is not a per-chat sandbox.
 
-## 🧩 High Extensibility
+See the [extension API](docs/AETHER_EXTENSIONS.md), [build instructions](docs/BUILD-2AGENT.md) and [privacy notes](docs/PRIVACY.md). Include the platform, version, engine and reproduction steps when reporting an issue.
 
-Aether natively supports loading standard [Pi Extensions](https://github.com/earendil-works/pi). To bring TUI-oriented extensions seamlessly to mobile touchscreens, Aether provides a rich **Extension API** allowing extensions to inject custom settings cards, interactive composer widgets, overlay transcript viewers, prompt interceptors, and semantic tool titles.
+## Credits & license
 
-| Extension | Description | Repository |
-| :--- | :--- | :--- |
-| **Pi Web Access*** | Web search across 20+ providers (OpenAI, Brave, Exa, Tavily, Perplexity, Gemini, SearXNG), GitHub repo cloning, PDF extraction, and YouTube/video understanding with native settings and transcript cards. | [AetherExtensions/pi-web-access](https://github.com/AetherExtensions/pi-web-access) |
-| **Pi MCP Adapter*** | Model Context Protocol (MCP) gateway supporting Stdio, Streamable HTTP, SSE, and Unix domain sockets with lazy loading, token-saving tool discovery, interactive OAuth authentication, and a visual server management GUI. | [AetherExtensions/pi-mcp-adapter](https://github.com/AetherExtensions/pi-mcp-adapter) |
-| **Pi Subagents*** | Claude Code-style autonomous sub-agents with parallel background execution, mid-run steering, live widget & FleetView cards above the composer, conversation overlay viewer, and `@handle` prompt mentions. | [AetherExtensions/pi-subagents](https://github.com/AetherExtensions/pi-subagents) |
+2Agent by Ktwo · Based on [Aether](https://github.com/Zhou-Shilin/Aether) © Shilin “BaimoQilin” Zhou. Thanks to the Pi, FreeHand, OpenMinis/ish-arm64 and Termux contributors.
 
-*\* means it's an official extension adapted by the Aether team. Add your extension to the list by [submitting a PR](https://github.com/Zhou-Shilin/Aether/pulls).*
-
-Extensions can be installed directly as zip packages in **Settings → Extensions → Import extension**.
-
-For extension development documentation, see <https://aether.baimoqilin.com/docs/extensions/overview.md>.
-
-
-## 📱 Visuals & Experience
-
-Aether's UI and interactions are heavily inspired by excellent, mature applications like ChatGPT, Codex CLI/App, Gemini, and Poco Agent. Every animation and interaction detail has been carefully polished to break the stereotype that "open-source means cheap and unrefined."
-
-<p align="center">
-  <table>
-    <tr>
-      <td><img src="public/input_bar.jpg" width="280"></td>
-      <td><img src="public/tool_execution.jpg" width="280"></td>
-      <td><img src="public/msg_options.jpg" width="280"></td>
-    </tr>
-  </table>
-</p>
-
-
-## ✨ Core Features
-
-- **Stunning UI & Silky Smooth Interactions**: Distilling the design essence of top-tier apps like ChatGPT to create a minimalist, modern, and elegant interface.
-- **Pi Harness Kernel**: Powered by the Pi framework, providing the widest LLM provider compatibility and a lightweight, highly efficient Agent execution engine.
-- **Extreme Extensibility**: Inherits Pi's complete extension model while providing Aether's proprietary Script Extensions and Native Mods system to deeply customize mobile UI, settings, composer widgets, and runtime behavior.
-- **Built-in Alpine VM**: Includes an automatically installed Alpine Linux environment to run shell commands and tools out of the box.
-- **System File Manager Access** (Android): After initializing Alpine, select **Aether (Alpine)** in the system Files app or SAF document picker's sidebar to browse the environment and `/workspace`, create, edit, rename, delete, or copy files between Alpine and device storage. Changes apply directly to the files used by proot. System mounts such as `/dev`, `/proc`, and `/sys` are excluded.
-- **Extensible Host Control**: Supports optional Shizuku and Termux integration for direct device manipulation and automation. (Android only)
-
-
-## 🚀 Quick Start
-
-In the native AZ chat, use **Pi / FreeHand** below the model to choose the engine for the next turn. Both use the same composer, history and configured model. The bundled FreeHand core needs Python 3 in Alpine, installed on first send if missing. Its local shell is independent of Pi extensions, Phone Use and Chrome tools.
-
-See <https://aether.baimoqilin.com/docs/quickstart>.
-
-
-## 🤝 Contributing
-
-This project is being developed sporadically by a 15yo student during their spare time (⁠ʘ⁠ᴗ⁠ʘ⁠✿⁠). Aether is still actively iterating and being polished. If you like this project, please consider giving it a ⭐ Star, or submit PRs and Issues to help make Aether even better!
-
-[![ko-fi](https://ko-fi.com/img/githubbutton_sm.svg)](https://ko-fi.com/R6R2131N5X)
-
-[![Afdian](https://img.shields.io/badge/Afdian-Sponsor-946ce6?style=social&logo=afdian)](https://afdian.com/a/BaimoQilin)
-
-
-## Special Thanks
-
-- OpenAI Codex
-- Google Gemini
-- [Linux DO Community](https://linux.do/)
-
-
-## Star History
-
-<a href="https://www.star-history.com/?repos=Zhou-Shilin%2FAether&type=date&legend=top-left">
- <picture>
-   <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/chart?repos=Zhou-Shilin/Aether&type=date&theme=dark&legend=top-left&sealed_token=EU5gsuVcs_Ravu88uM-u6K0mIGb0JVSVe65e7hxAoH_ZncZr6UgJy4gc1g-EF61t1btQdTyt7Nyo89r9dQvgFzXlIL8P9ebP6orOqbiVMs7vueE4DyTGaIWho_-VEiLYzE6mW76DqgnU00qG0i_JZmFL08ZPdWMRv0hEkUK9NQi_fBuUMqSOqYQNCMO6" />
-   <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/chart?repos=Zhou-Shilin/Aether&type=date&legend=top-left&sealed_token=EU5gsuVcs_Ravu88uM-u6K0mIGb0JVSVe65e7hxAoH_ZncZr6UgJy4gc1g-EF61t1btQdTyt7Nyo89r9dQvgFzXlIL8P9ebP6orOqbiVMs7vueE4DyTGaIWho_-VEiLYzE6mW76DqgnU00qG0i_JZmFL08ZPdWMRv0hEkUK9NQi_fBuUMqSOqYQNCMO6" />
-   <img alt="Star History Chart" src="https://api.star-history.com/chart?repos=Zhou-Shilin/Aether&type=date&legend=top-left&sealed_token=EU5gsuVcs_Ravu88uM-u6K0mIGb0JVSVe65e7hxAoH_ZncZr6UgJy4gc1g-EF61t1btQdTyt7Nyo89r9dQvgFzXlIL8P9ebP6orOqbiVMs7vueE4DyTGaIWho_-VEiLYzE6mW76DqgnU00qG0i_JZmFL08ZPdWMRv0hEkUK9NQi_fBuUMqSOqYQNCMO6" />
- </picture>
-</a>
-
----
-
-## 📄 License
-
-This project is licensed under the **GPL-3.0 License**.
-
----
-
-<p align="center">
-  Built with ❤️ by Shilin "BaimoQilin" Zhou.
-</p>
+[GPL-3.0](LICENSE) · [Third-party notices](THIRD_PARTY_NOTICES.md) · [FreeHand notices](shared/src/commonMain/composeResources/files/freehand/THIRD_PARTY_NOTICES.md)

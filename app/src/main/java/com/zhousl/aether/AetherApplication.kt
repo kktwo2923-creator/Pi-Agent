@@ -83,7 +83,7 @@ class AetherApplication : Application() {
                 errorTrackingConfig.inAppIncludes.addAll(
                     listOf(
                         "com.zhousl.aether",
-                        "com.baimoqilin.aether",
+                        BuildConfig.APPLICATION_ID,
                     ),
                 )
             }

@@ -175,7 +175,12 @@ data class AlpineEnvironmentVariable(
 )
 
 @Serializable
-enum class ChatEngine { Pi, FreeHand }
+enum class ChatEngine {
+    Pi, FreeHand;
+
+    // Keep the saved selection intact, but don't dispatch Pi host tools from FreeHand.
+    val supportsPiHostTools: Boolean get() = this == Pi
+}
 
 @Serializable
 data class FreeHandOptions(
@@ -296,9 +301,12 @@ const val MaxOldCommandHistoryRetentionHours = 168
 private const val MinLlmInactivityReconnectTimeoutSeconds = 30
 private const val MaxLlmInactivityReconnectTimeoutSeconds = 3600
 const val OnboardingStarterPrompt = "Hi"
-const val AetherWebsiteUrl = "https://aether.baimoqilin.com"
-const val AetherGitHubUrl = "https://github.com/Zhou-Shilin/Aether"
-const val AetherPrivacyPolicyUrl = "https://github.com/Zhou-Shilin/Aether/wiki/Privacy-Policy"
+const val AppGitHubRepository = "kktwo2923-creator/Pi-Agent"
+const val AetherGitHubUrl = "https://github.com/$AppGitHubRepository"
+const val AetherWebsiteUrl = AetherGitHubUrl
+const val AppFeedbackUrl = "$AetherGitHubUrl/issues"
+const val AppReleasesUrl = "$AetherGitHubUrl/releases"
+const val AetherPrivacyPolicyUrl = "$AetherGitHubUrl/blob/main/docs/PRIVACY.md"
 
 private val AppSettingsJson = Json {
     ignoreUnknownKeys = true

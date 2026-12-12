@@ -9,8 +9,8 @@ import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 
-private const val AetherBundleId = "com.baimoqilin.aether"
-const val AetherAppStoreFallbackUrl = "https://apps.apple.com/us/search?term=Aether"
+private const val AetherBundleId = "top.ktwo.twoagent"
+const val AetherAppStoreFallbackUrl = AppReleasesUrl
 
 data class SharedAppUpdateStatus(
     val installedVersion: String,
@@ -33,7 +33,7 @@ class SharedAppUpdateService(engine: HttpClientEngine? = null) {
         }
         val result = json.decodeFromString<AppStoreLookupResponse>(response.body<String>())
             .results
-            .firstOrNull()
+            .firstOrNull { it.bundleId == AetherBundleId }
         return SharedAppUpdateStatus(
             installedVersion = installedVersion,
             storeVersion = result?.version.orEmpty(),
@@ -54,6 +54,7 @@ private data class AppStoreLookupResponse(
 
 @Serializable
 private data class AppStoreLookupResult(
+    val bundleId: String = "",
     val version: String = "",
     val trackViewUrl: String = "",
 )

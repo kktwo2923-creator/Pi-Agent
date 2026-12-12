@@ -1,0 +1,7 @@
+<resources>
+    <string name="shelf_title">Chat files</string>
+    <string name="shelf_search">Search names, paths or link labels</string>
+    <string name="shelf_empty">No files yet. Workspace links from assistant replies in this chat will appear here.</string>
+    <string name="shelf_no_results">No matching files. Try another search.</string>
+    <string name="shelf_limit">Showing up to 100 links from recent replies. Open earlier files from the original messages.</string>
+</resources>

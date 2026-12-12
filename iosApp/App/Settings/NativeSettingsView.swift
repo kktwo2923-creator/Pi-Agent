@@ -1187,7 +1187,7 @@ private struct NativeProviderEditor: View {
             baseURL: provider?["baseUrl"] as? String ?? model.string(defaultDefinition, "defaultBaseUrl", fallback: "https://api.openai.com/v1"),
             modelIDs: modelIDs.joined(separator: "\n"),
             serviceTier: provider?["serviceTier"] as? String ?? "",
-            userAgent: provider?["userAgent"] as? String ?? "Aether/1.0",
+            userAgent: provider?["userAgent"] as? String ?? "2Agent/1.0",
             headers: Self.pairs(provider?["customHeaders"]),
             compatibilityMode: provider?["compatibilityMode"] as? Bool ?? false,
             cachedModels: provider?["cachedModels"] as? [String] ?? [],
@@ -1810,7 +1810,7 @@ private struct NativeProviderEditor: View {
         draft.modelIDs = ""
         draft.authMethod = model.bool(item, "supportsInteractiveApiKey") ? "api_key" : model.bool(item, "supportsOAuth") ? "oauth" : "ambient"
         draft.apiKey = ""; draft.oauthCredentialJson = ""; draft.compatibilityMode = false; draft.cachedModels = []; draft.enabledModels = Set(manualModels)
-        draft.serviceTier = ""; draft.environment = []; draft.headers = []; draft.userAgent = "Aether/1.0"
+        draft.serviceTier = ""; draft.environment = []; draft.headers = []; draft.userAgent = "2Agent/1.0"
     }
 
     private func fetchModels() {
@@ -2979,6 +2979,7 @@ private struct NativeDeveloperSettingsView: View {
 
 private struct NativeAboutSettingsView: View {
     @ObservedObject var model: NativeSettingsModel
+    private let repository = URL(string: "https://github.com/kktwo2923-creator/Pi-Agent")!
     var body: some View {
         ScrollView {
             VStack(spacing: 16) {
@@ -2990,19 +2991,23 @@ private struct NativeAboutSettingsView: View {
                 Text(model.text("Release \(version)", "正式版 \(version)", "نسخه \(version)", "Версия \(version)"))
                     .font(.subheadline).foregroundStyle(.secondary)
                 VStack(spacing: 0) {
-                    aboutRow(model.text("Author", "作者"), "Zhou-Shilin")
+                    aboutRow(model.text("Author", "作者"), "Zhou-Shilin & Ktwo")
                     Divider().padding(.leading, 16)
                     aboutRow(model.text("Version", "版本"), version)
                     Divider().padding(.leading, 16)
-                    Link(destination: URL(string: "https://aether.baimoqilin.com")!) {
-                        linkRow(model.text("Website", "网站"), "globe")
+                    Link(destination: repository.appendingPathComponent("releases")) {
+                        linkRow(model.text("Releases", "版本下载", "نسخه‌ها", "Релизы"), "arrow.down.circle")
                     }
                     Divider().padding(.leading, 16)
-                    Link(destination: URL(string: "https://github.com/Zhou-Shilin/Aether")!) {
+                    Link(destination: repository.appendingPathComponent("issues")) {
+                        linkRow(model.text("Feedback", "问题反馈", "بازخورد", "Обратная связь"), "bubble.left")
+                    }
+                    Divider().padding(.leading, 16)
+                    Link(destination: repository) {
                         linkRow("GitHub", "chevron.left.forwardslash.chevron.right")
                     }
                     Divider().padding(.leading, 16)
-                    Link(destination: URL(string: "https://github.com/Zhou-Shilin/Aether/wiki/Privacy-Policy")!) {
+                    Link(destination: repository.appendingPathComponent("blob/main/docs/PRIVACY.md")) {
                         linkRow(model.text("Privacy Policy", "隐私政策"), "hand.raised")
                     }
                 }
@@ -3010,7 +3015,7 @@ private struct NativeAboutSettingsView: View {
                     Color(uiColor: .secondarySystemGroupedBackground),
                     in: RoundedRectangle(cornerRadius: 12, style: .continuous)
                 )
-                Text("Copyright © Zhou-Shilin")
+                Text("Aether © Zhou-Shilin · GPL-3.0 · 2Agent by Ktwo")
                     .font(.footnote).foregroundStyle(.tertiary).padding(.top, 4)
             }
             .padding(.horizontal, 20).padding(.bottom, 28)

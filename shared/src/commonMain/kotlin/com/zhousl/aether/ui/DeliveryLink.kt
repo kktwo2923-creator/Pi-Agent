@@ -13,7 +13,8 @@ private val deliveryExtensions = setOf(
 fun isDeliveryLink(raw: String): Boolean {
     val target = raw.trim().removeSurrounding("<", ">").substringBefore('#').substringBefore('?')
     if (target.isEmpty() || target.startsWith("www.", true)) return false
-    if (target.startsWith("file:", true) || target.startsWith("sandbox:/", true) ||
+    if (target.startsWith("minis://workspace/", true) || target.startsWith("twoagent://workspace/", true) ||
+        target.startsWith("file:", true) || target.startsWith("sandbox:/", true) ||
         target.startsWith("aether-local-file://", true)) return true
     if (deliveryScheme.containsMatchIn(target)) return false
     return !deliveryDomain.matches(target) || ('/' !in target && target.substringAfterLast('.').lowercase() in deliveryExtensions)
@@ -23,7 +24,13 @@ fun isDeliveryLink(raw: String): Boolean {
 fun deliveryFilePath(raw: String, workspace: String, otherWorkspace: String? = null): String? {
     if (!isDeliveryLink(raw)) return null
     val link = raw.trim().removeSurrounding("<", ">").substringBefore('#').substringBefore('?')
+    // URL aliases refer only to this app's Alpine workspace, never another app or a device action.
     val encoded = when {
+        link.startsWith("minis://workspace/", true) || link.startsWith("twoagent://workspace/", true) -> {
+            val relative = link.substringAfter("://").substringAfter('/')
+            if (relative.isEmpty() || relative.startsWith('/')) return null
+            "/workspace/$relative"
+        }
         link.startsWith("aether-local-file://", true) -> link.substringAfter("://")
         link.startsWith("sandbox:/", true) -> link.substringAfter(':')
         link.startsWith("file://localhost/", true) -> link.drop("file://localhost".length)

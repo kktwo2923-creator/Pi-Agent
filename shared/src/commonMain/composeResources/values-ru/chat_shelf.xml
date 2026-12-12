@@ -1,0 +1,7 @@
+<resources>
+    <string name="shelf_title">Файлы чата</string>
+    <string name="shelf_search">Имя, путь или текст ссылки</string>
+    <string name="shelf_empty">Здесь появятся ссылки на файлы из ответов ассистента в этом чате.</string>
+    <string name="shelf_no_results">Файлы не найдены. Измените запрос.</string>
+    <string name="shelf_limit">Показано до 100 ссылок из последних ответов. Более ранние файлы можно открыть из сообщений.</string>
+</resources>

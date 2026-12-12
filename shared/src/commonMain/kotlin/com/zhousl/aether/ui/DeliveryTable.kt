@@ -23,7 +23,10 @@ fun deliveryRows(text: String, delimiter: Char): DeliveryRows {
         if (rows.size >= 1000) { cut = true; break }
         val c = text[i++]
         when {
-            c == '"' && quoted && text.getOrNull(i) == '"' -> { i++; cell.append('"') }
+            c == '"' && quoted && text.getOrNull(i) == '"' -> {
+                i++
+                if (cell.length < 4096) cell.append('"') else cut = true
+            }
             c == '"' && (quoted || cell.isEmpty()) -> quoted = !quoted
             !quoted && c == delimiter -> endCell()
             !quoted && (c == '\n' || c == '\r') -> {

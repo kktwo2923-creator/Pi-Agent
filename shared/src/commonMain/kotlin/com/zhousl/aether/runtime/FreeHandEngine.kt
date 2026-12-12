@@ -182,7 +182,7 @@ private fun RuntimeProcess.frames() = flow {
 @OptIn(ExperimentalResourceApi::class)
 private suspend fun loadCore(): FreeHandEngine.Core {
     suspend fun read(name: String) = Res.readBytes("files/freehand/$name").decodeToString()
-    val paths = listOf("bridge.py", "runtime/agent.py", "runtime/auth.py", "runtime/calltrace.py",
+    val paths = listOf("bridge.py", "workspace_tools.py", "runtime/agent.py", "runtime/auth.py", "runtime/calltrace.py",
         "runtime/compaction.py", "runtime/progress.py", "runtime/providers.py", "runtime/shellenv.py")
     val modules = paths.associateWith { JsonPrimitive(read(it)) }
     return FreeHandEngine.Core(read("launch.sh"), read("prompt.md"), JsonObject(modules).line())

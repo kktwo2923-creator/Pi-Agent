@@ -16,7 +16,7 @@ private final class AetherAppDelegate: NSObject, UIApplicationDelegate {
         IosNativeChatHost.shared.factory = NativeChatFactory.shared
         IosAnalytics.shared.setListener(listener: AetherAnalytics.shared)
         AetherRuntimeHost.shared.registerBackgroundExecution()
-        let domain = NSFileProviderDomain(identifier: NSFileProviderDomainIdentifier("com.baimoqilin.aether"), displayName: "2Agent")
+        let domain = NSFileProviderDomain(identifier: NSFileProviderDomainIdentifier("top.ktwo.twoagent"), displayName: "2Agent")
         NSFileProviderManager.add(domain) { error in
             if let error = error as NSError? {
                 NSLog(
@@ -469,7 +469,7 @@ private struct NativeScheduledTasksView: View {
                     }.onDelete(perform: store.delete)
                     if store.tasks.isEmpty { Text(model.text("No scheduled tasks", "暂无定时任务")).foregroundStyle(.secondary) }
                 } footer: {
-                    Text(model.text("Tasks run while Aether is active. Overdue tasks run when you reopen the app; iOS controls background execution.", "任务在 Aether 活跃时执行；重新打开应用时补跑到期任务。后台执行由 iOS 管理。"))
+                    Text(model.text("Tasks run while 2Agent is active. Overdue tasks run when you reopen the app; iOS controls background execution.", "任务在 2Agent 活跃时执行；重新打开应用时补跑到期任务。后台执行由 iOS 管理。"))
                 }
             }
             .navigationTitle(model.text("Scheduled Tasks", "定时任务"))

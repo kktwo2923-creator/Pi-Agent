@@ -505,7 +505,7 @@ class AetherViewModel(
         val wanted = preference.optString("modelKey").ifBlank { preferred.ifBlank { baseSettings.defaultChatModelKey } }
         val option = options.firstOrNull { it.key == wanted }
             ?: options.firstOrNull { wanted.isBlank() && it.providerConfigId == baseSettings.providerConfigId && it.modelId == baseSettings.modelId }
-            ?: error("Choose an available provider/model in Aether. Extension requests do not select a fallback.")
+            ?: error("Choose an available provider/model in 2Agent. Extension requests do not select a fallback.")
         var selected = baseSettings.withModelOption(option)
         val modelKey = thinkingCatalogKey(option.piProviderId, option.modelId)
         val thinkingLevelsMap = state.thinkingLevelsByProviderModel.ifEmpty { settingsRepository.loadThinkingCatalogCache() }
@@ -515,7 +515,7 @@ class AetherViewModel(
         val effort = preference.optString("thinkingLevel")
         if (effort.isNotBlank()) {
             val levels = thinkingLevelsMap[modelKey]
-            require(levels?.contains(effort) == true) { "This thinking level is not in Aether's known supported levels. Refresh its model catalog first." }
+            require(levels?.contains(effort) == true) { "This thinking level is not in 2Agent's known supported levels. Refresh its model catalog first." }
             selected = selected.copy(reasoningEffort = effort)
         }
         val piConfig = selected.toPiModelConfig(
@@ -2346,7 +2346,7 @@ class AetherViewModel(
             )
         }
 
-        val turnRequest = request ?: return
+        val turnRequest = request?.forSelectedEngine() ?: return
         updatedSessionForPersistence?.let { session ->
             persistSessionSnapshot(
                 session = session,
@@ -3670,7 +3670,7 @@ class AetherViewModel(
         ).getOrNull() ?: return AetherModOperationDecision(
             payload = nativeDecision.payload,
             cancelled = true,
-            reason = "Aether script operation interceptor failed.",
+            reason = "2Agent script operation interceptor failed.",
         )
         return AetherModOperationDecision(
             payload = scriptDecision.payload,
@@ -3934,7 +3934,7 @@ class AetherViewModel(
                 when (screen) {
                     "settings" -> openSettings()
                     "chat" -> closeSettings()
-                    else -> error("Unknown Aether screen: $screen")
+                    else -> error("Unknown 2Agent screen: $screen")
                 }
             }
             JSONObject().put("opened", screen)
@@ -4054,7 +4054,7 @@ class AetherViewModel(
                 .put("output", output)
         }
 
-        else -> error("Unsupported Aether extension host method: $method")
+        else -> error("Unsupported 2Agent extension host method: $method")
     }
 
     private fun currentSelectedSkillIds(
@@ -4480,7 +4480,7 @@ class AetherViewModel(
             )
         }
 
-        val turnRequest = request ?: return
+        val turnRequest = request?.forSelectedEngine() ?: return
         sessionForPersistence?.let { session ->
             persistSessionSnapshot(
                 session = session,
@@ -5061,7 +5061,7 @@ class AetherViewModel(
             agentModeEnabled = session.agentModeEnabled,
             chromeEnabled = session.chromeEnabled,
             providerConfigs = snapshot.providerConfigs,
-        )
+        ).forSelectedEngine()
     }
 
     private fun captureMessageSent(
@@ -5883,7 +5883,7 @@ class AetherViewModel(
         val lastCrash = diagnosticLogger.readLastCrashText()
         val networkSummary = runCatching { runtime.alpineRuntime.currentNetworkDiagnosticSummary() }
             .getOrElse { JSONObject().put("error", it.message.orEmpty()) }
-        appendLine("Aether diagnostic log")
+        appendLine("2Agent diagnostic log")
         appendLine("platform=android")
         appendLine("osVersion=Android ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})")
         appendLine("device=${Build.MANUFACTURER} ${Build.MODEL}")

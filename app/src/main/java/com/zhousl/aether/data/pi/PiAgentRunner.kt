@@ -659,7 +659,7 @@ class PiAgentRunner(
             appExtensionManager?.handleAgentBridgeEvent("aether_host_call", payload)
                 ?: bridge.sendAetherHostResult(
                     callId = payload.optString("call_id"),
-                    error = "The Aether UI host is unavailable.",
+                    error = "The 2Agent UI host is unavailable.",
                 )
             return
         }

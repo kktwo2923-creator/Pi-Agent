@@ -687,6 +687,7 @@
     <string name="settings_check_for_updates">Проверить обновления</string>
 
     <string name="settings_website">Веб-сайт</string>
+    <string name="settings_feedback">Обратная связь</string>
 
     <string name="settings_github">GitHub</string>
 
@@ -2052,7 +2053,7 @@
 
     <string name="settings_app_data_share_title">Данные приложения 2Agent</string>
 
-    <string name="settings_app_data_export_filename">aether-data.json</string>
+    <string name="settings_app_data_export_filename">2Agent-data.json</string>
 
     <string name="settings_author_name">Zhou-Shilin &amp; Ktwo</string>
 

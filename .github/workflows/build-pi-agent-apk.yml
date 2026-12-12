@@ -1,14 +1,21 @@
-name: Build Pi Agent APK
+name: 2Agent Android
 
 on:
   workflow_dispatch:
   push:
-    branches: [ main ]
+    branches: [main, 'feat/2agent-*']
+    tags: ['v*']
     paths:
+      - '.github/workflows/build-pi-agent-apk.yml'
       - 'app/**'
       - 'shared/**'
       - 'pi-bridge/**'
+      - 'extensions/**'
+      - 'packages/extension-api/**'
+      - 'third_party/termux/**'
+      - 'scripts/tests/**'
       - 'gradle/**'
+      - 'gradlew'
       - 'build.gradle.kts'
       - 'settings.gradle.kts'
       - 'gradle.properties'
@@ -39,13 +46,115 @@ jobs:
           cache-read-only: false
       - uses: android-actions/setup-android@v4
         with:
-          packages: platform-tools
-      - run: chmod +x ./gradlew
+          packages: platform-tools build-tools;35.0.0
+      - name: Test FreeHand bridge, workspace tools and distribution metadata
+        run: python3 -B -m unittest discover -s scripts/tests -p 'test_*.py' -v
+      - name: Check and test Pi Bridge
+        working-directory: pi-bridge
+        run: |
+          npm ci --ignore-scripts --legacy-peer-deps
+          npm run check
+          npm test
+      - name: Test shared and Android code
+        run: ./gradlew :shared:testDebugUnitTest :app:testDebugUnitTest --stacktrace
+      - name: Build installable development APK
+        if: startsWith(github.ref, 'refs/heads/feat/2agent-')
+        run: |
+          ./gradlew :app:assembleDebug --stacktrace
+          mkdir -p out
+          cp app/build/outputs/apk/debug/app-debug.apk out/2Agent-arm64-debug.apk
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify --verbose out/2Agent-arm64-debug.apk
+          sha256sum out/2Agent-arm64-debug.apk
+      - uses: actions/upload-artifact@v7
+        if: startsWith(github.ref, 'refs/heads/feat/2agent-')
+        with:
+          name: 2Agent-debug
+          path: out/2Agent-arm64-debug.apk
+          archive: false
+          retention-days: 7
+          if-no-files-found: error
       - name: Build release APK
-        run: ./gradlew :app:assembleRelease --stacktrace 
+        run: ./gradlew :app:assembleRelease --stacktrace
+      - name: Stage unsigned build
+        run: |
+          mkdir -p out
+          cp app/build/outputs/apk/release/app-release-unsigned.apk out/2Agent-arm64-unsigned.apk
       - uses: actions/upload-artifact@v7
         with:
-          name: pi-agent-release
-          path: app/build/outputs/apk/release/*.apk
+          name: 2Agent-unsigned
+          path: out/2Agent-arm64-unsigned.apk
           retention-days: 7
-          archive: false
+          if-no-files-found: error
+      - name: Keep test reports for diagnosis
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: 2Agent-test-results
+          path: |
+            app/build/test-results/testDebugUnitTest/*.xml
+            shared/build/test-results/testDebugUnitTest/*.xml
+          if-no-files-found: ignore
+          retention-days: 7
+
+  release:
+    needs: build
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') && github.repository == 'kktwo2923-creator/Pi-Agent'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: android-release
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: 2Agent-unsigned
+          path: input
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v4
+        with:
+          packages: build-tools;35.0.0
+      - name: Confirm package, version and tag before signing
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$GITHUB_REF_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          tools="$ANDROID_HOME/build-tools/35.0.0"
+          "$tools/aapt" dump badging input/2Agent-arm64-unsigned.apk > "$RUNNER_TEMP/badging"
+          python3 - <<'PY'
+          import os, pathlib, re
+          badging = (pathlib.Path(os.environ['RUNNER_TEMP']) / 'badging').read_text()
+          info = dict(re.findall(r"(\w+)='([^']*)'", badging.splitlines()[0]))
+          if info.get('name') != 'top.ktwo.twoagent' or 'v' + info.get('versionName', '') != os.environ['GITHUB_REF_NAME']:
+              raise SystemExit('APK package or tag mismatch')
+          PY
+      - name: Sign, verify and checksum the release APK
+        shell: bash
+        env:
+          STORE_BASE64: ${{ secrets.TWOAGENT_KEYSTORE_BASE64 }}
+          STORE_PASS: ${{ secrets.TWOAGENT_STORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.TWOAGENT_KEY_ALIAS }}
+          KEY_PASS: ${{ secrets.TWOAGENT_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          : "${STORE_BASE64:?Missing signing store}" "${STORE_PASS:?Missing store password}" "${KEY_ALIAS:?Missing alias}" "${KEY_PASS:?Missing key password}"
+          umask 077
+          tools="$ANDROID_HOME/build-tools/35.0.0"
+          store=$(mktemp "$RUNNER_TEMP/2agent.XXXXXXXX")
+          trap 'rm -f "$store"' EXIT
+          printf '%s' "$STORE_BASE64" | base64 --decode > "$store"
+          unset STORE_BASE64
+          mkdir -p dist
+          apk="2Agent-${GITHUB_REF_NAME#v}-arm64.apk"
+          "$tools/zipalign" -P 16 -f 4 input/2Agent-arm64-unsigned.apk "$RUNNER_TEMP/aligned.apk"
+          "$tools/apksigner" sign --ks "$store" --ks-key-alias "$KEY_ALIAS" --ks-pass env:STORE_PASS --key-pass env:KEY_PASS --out "dist/$apk" "$RUNNER_TEMP/aligned.apk"
+          cd dist
+          "$tools/apksigner" verify --verbose --print-certs "$apk"
+          "$tools/zipalign" -c -P 16 4 "$apk"
+          sha256sum "$apk" > SHA256SUMS
+      - name: Publish signed APK only for a new version tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" dist/*.apk dist/SHA256SUMS --repo "$GITHUB_REPOSITORY" --verify-tag --title "2Agent ${GITHUB_REF_NAME#v}" --generate-notes

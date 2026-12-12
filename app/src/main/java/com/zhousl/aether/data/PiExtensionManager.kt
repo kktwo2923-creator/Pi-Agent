@@ -754,7 +754,7 @@ class PiExtensionManager(
                 )
                 val installed = importedExtension(transaction.destination, "aether")
                     ?: error(
-                        "The imported source did not contain a loadable Aether or Pi extension."
+                        "The imported source did not contain a loadable 2Agent or Pi extension."
                     )
                 transaction.commit()
                 alpineRuntime.clearPreinstalledExtensionRemoved(transaction.destination.name)

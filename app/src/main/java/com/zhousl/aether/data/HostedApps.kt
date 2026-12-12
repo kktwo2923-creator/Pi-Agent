@@ -256,7 +256,7 @@ class HostedApps(
             runCatching { WebStorage.getInstance().deleteOrigin(origin) }
             runCatching {
                 context.getSystemService(ShortcutManager::class.java)
-                    ?.disableShortcuts(listOf("hosted.$id"), "App was removed from Aether.")
+                    ?.disableShortcuts(listOf("hosted.$id"), "App was removed from 2Agent.")
             }
         }
         _revision.value++
