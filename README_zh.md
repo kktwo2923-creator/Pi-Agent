@@ -100,6 +100,11 @@ Aether 的 UI 和交互大量参考了 ChatGPT、Codex CLI/App、Gemini、Poco A
 见 <https://aether.baimoqilin.com/docs/quickstart>.
 
 
+### 在 Pi 和 FreeHand 之间切换
+
+Pi 是默认工作区。先完成 Alpine 设置，再从会话侧栏选择 **FreeHand**；第一次打开需要联网准备依赖。FreeHand 顶部的 **返回 Pi** 会回到原来的 Pi 会话，不会停止任一工作区正在运行的对话。FreeHand 使用官方界面和独立的连接设置、历史会话，不自动导入 Pi 的账号或密钥；两边都可以在 `/workspace` 下工作。
+
+
 ## 🤝 贡献与参与
 
 本项目由一名 15 岁学生在课业之余断断续续开发而成 (⁠ʘ⁠ᴗ⁠ʘ⁠✿⁠)。目前项目仍在积极的迭代和打磨中。如果你喜欢这个项目，欢迎点一个 ⭐ Star，或者提交 PR 与 Issue 一起让 Aether 变得更好！

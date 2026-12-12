@@ -8,6 +8,7 @@ import java.nio.file.StandardCopyOption
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.runInterruptible
 import kotlinx.coroutines.withContext
 
 /** Adapts the legacy Android Alpine runtime to the shared file manager surface. */
@@ -30,7 +31,7 @@ class AndroidAlpineFileManagerRuntime(
 
     override suspend fun startProcess(spec: RuntimeProcessSpec): RuntimeProcess {
         val command = buildString {
-            append(shellQuote(spec.executable))
+            append("exec ").append(shellQuote(spec.executable))
             spec.arguments.forEach { append(' ').append(shellQuote(it)) }
         }
         val process = alpine.startManagedProcess(command, spec.workingDirectory, spec.redirectErrorStream)
@@ -162,7 +163,7 @@ private class AndroidAlpineProcess(
 
     override suspend fun closeStdin() = withContext(Dispatchers.IO) { process.outputStream.close() }
 
-    override suspend fun awaitExit(): RuntimeProcessExit = withContext(Dispatchers.IO) {
+    override suspend fun awaitExit(): RuntimeProcessExit = runInterruptible(Dispatchers.IO) {
         process.waitFor()
         RuntimeProcessExit(process.exitValue())
     }
@@ -175,13 +176,16 @@ private class AndroidAlpineProcess(
     }
 }
 
-private fun java.io.InputStream.asByteFlow(): Flow<ByteArray> = flow {
-    val bytes = withContext(Dispatchers.IO) { use { it.readBytes() } }
-    var offset = 0
-    while (offset < bytes.size) {
-        val end = minOf(offset + 16 * 1024, bytes.size)
-        emit(bytes.copyOfRange(offset, end))
-        offset = end
+private fun InputStream.asByteFlow(): Flow<ByteArray> = flow {
+    val buffer = ByteArray(16 * 1024)
+    try {
+        while (true) {
+            val size = runInterruptible(Dispatchers.IO) { read(buffer) }
+            if (size == -1) break
+            if (size > 0) emit(buffer.copyOf(size))
+        }
+    } finally {
+        close()
     }
 }
 

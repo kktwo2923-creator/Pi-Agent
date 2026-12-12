@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="freehand_workspace_name">FreeHand</string>
+    <string name="freehand_workspace_return_pi">Back to Pi</string>
+    <string name="freehand_workspace_start">Starting FreeHand…</string>
+    <string name="freehand_workspace_prepare">Preparing FreeHand on this device. This may take a few minutes the first time.</string>
+    <string name="freehand_workspace_not_ready">Finish Alpine setup in Pi before starting FreeHand.</string>
+    <string name="freehand_workspace_start_failed">FreeHand could not start or stopped unexpectedly. Check your connection and try again.</string>
+    <string name="freehand_workspace_timed_out">FreeHand did not start in time. Check your connection and try again.</string>
+    <string name="freehand_workspace_retry">Start FreeHand</string>
+</resources>

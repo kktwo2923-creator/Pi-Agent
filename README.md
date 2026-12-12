@@ -95,6 +95,11 @@ Aether's UI and interactions are heavily inspired by excellent, mature applicati
 See <https://aether.baimoqilin.com/docs/quickstart>.
 
 
+### Switch between Pi and FreeHand
+
+Pi is the default workspace. After setting up Alpine, open **FreeHand** from the conversation sidebar. The first launch prepares its dependencies and requires an internet connection. Choose **Back to Pi** to return to your Pi conversation without stopping a running turn in either workspace. FreeHand uses its official UI and keeps its own connections and conversation history; Pi credentials are not imported. Both can work in `/workspace`.
+
+
 ## 🤝 Contributing
 
 This project is being developed sporadically by a 15yo student during their spare time (⁠ʘ⁠ᴗ⁠ʘ⁠✿⁠). Aether is still actively iterating and being polished. If you like this project, please consider giving it a ⭐ Star, or submit PRs and Issues to help make Aether even better!

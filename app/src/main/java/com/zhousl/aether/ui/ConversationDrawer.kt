@@ -188,6 +188,7 @@ fun ConversationDrawer(
     onExportSession: (ChatSession) -> Unit,
     onDeleteSession: (String) -> Unit,
     onSettingsSelected: () -> Unit,
+    onOpenFreeHand: (() -> Unit)? = null,
 ) {
     AetherConversationDrawer(
         sessions = sessions.map { session ->
@@ -213,6 +214,7 @@ fun ConversationDrawer(
         onDeleteSession = onDeleteSession,
         onSettingsSelected = onSettingsSelected,
         headerContent = {
+            onOpenFreeHand?.let { FreeHandWorkspaceEntry(onClick = it) }
             AetherExtensionSlot(AetherExtensionSlotDrawerHeader)
         },
         footerContent = {

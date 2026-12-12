@@ -36,6 +36,7 @@ struct SidebarStrings: Equatable {
 @MainActor
 final class NativeSidebarModel: NSObject, ObservableObject, @preconcurrency IosNativeSidebarListener {
     @Published var isVisible = false
+    @Published var freeHandAvailable = false
     @Published var isDark = false
     @Published var reduceMotion = false
     @Published var isRTL = false
@@ -210,6 +211,11 @@ final class NativeSidebarModel: NSObject, ObservableObject, @preconcurrency IosN
         sendAction("openSettings")
     }
 
+    func openFreeHand() {
+        close()
+        sendAction("openFreeHand")
+    }
+
     func dismissKeyboard() {
         UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
         sendAction("dismissKeyboard")
@@ -255,6 +261,8 @@ final class NativeSidebarModel: NSObject, ObservableObject, @preconcurrency IosN
         guard let data = snapshotJson.data(using: .utf8),
               let dict = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return }
 
+        let available = dict["freeHandAvailable"] as? Bool ?? false
+        if available != freeHandAvailable { freeHandAvailable = available }
         let visible = dict["visible"] as? Bool ?? false
         if visible != isVisible {
             isVisible = visible
@@ -951,6 +959,18 @@ private struct NativeSidebarColumnContent: View {
     private var sessionScrollList: some View {
         let scroll = ScrollView(.vertical, showsIndicators: false) {
             LazyVStack(alignment: .leading, spacing: 2) {
+                if model.freeHandAvailable && !isSearching {
+                    Button(action: model.openFreeHand) {
+                        Label("FreeHand", systemImage: "rectangle.on.rectangle")
+                            .font(.system(size: 15, weight: .medium))
+                            .foregroundStyle(.primary)
+                            .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .padding(.horizontal, 22)
+                    .accessibilityIdentifier("sidebar.freehand")
+                }
                 if !filteredSessions.isEmpty {
                     Text(model.strings.recents)
                         .font(.system(size: 14, weight: .semibold))

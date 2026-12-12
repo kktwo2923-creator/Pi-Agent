@@ -286,6 +286,7 @@ import com.zhousl.aether.data.chatdb.SharedDraftSessionId
 import com.zhousl.aether.data.chatdb.PersistedChatSession
 import com.zhousl.aether.data.chatdb.deriveSharedSessionMetadata
 import com.zhousl.aether.data.chatdb.serializePersistedChatSession
+import com.zhousl.aether.runtime.FreeHandWorkspace
 import com.zhousl.aether.runtime.MultiplatformLocalRuntime
 import com.zhousl.aether.runtime.RuntimePiBridgeTransport
 import com.zhousl.aether.runtime.RuntimeSetupProgress
@@ -1411,6 +1412,7 @@ fun IosComposeApp(
         }
 
         val showcaseEnabled = remember { isIosShowcaseEnabled() }
+        var freeHandSelected by rememberSaveable { mutableStateOf(false) }
         var showcaseCatalog by remember { mutableStateOf(emptyList<PersistedChatSession>()) }
         val showcasePlayers = remember { mutableMapOf<String, com.zhousl.aether.data.ShowcasePlayback>() }
         var showcasePausedSessions by remember { mutableStateOf(emptySet<String>()) }
@@ -4184,6 +4186,7 @@ fun IosComposeApp(
                     },
                     onExportSession = ::exportSession,
                     onOpenSettings = ::openSettings,
+                    onOpenFreeHand = if (showcaseEnabled) null else ({ freeHandSelected = true }),
                     onDrawerOpened = {
                         appScope.launch {
                             runSharedAppCatching {
@@ -4196,7 +4199,7 @@ fun IosComposeApp(
                     },
                     drawerOpenedEventRegistered = "drawer.opened" in extensionSnapshot.eventNames,
                     useTabletLayout = useTabletLayout,
-                    sidebarHostAllowed = startupResolved &&
+                    sidebarHostAllowed = !freeHandSelected && startupResolved &&
                         (sharedAppSettings.privacyPolicyAccepted || showcaseEnabled) &&
                         !alpineSetupPreviewVisible &&
                         piExtensionUiRequest == null,
@@ -4255,7 +4258,14 @@ fun IosComposeApp(
                 onContinue = { alpineSetupPreviewVisible = false },
             )
         }
-        piExtensionUiRequest?.let { request ->
+        val freeHandVisible = freeHandSelected && startupResolved &&
+            sharedAppSettings.privacyPolicyAccepted && !showcaseEnabled
+        FreeHandWorkspaceHost(
+            workspace = remember(runtime, appScope) { FreeHandWorkspace(runtime, appScope) },
+            visible = freeHandVisible,
+            onReturnToPi = { freeHandSelected = false },
+        )
+        if (!freeHandVisible) piExtensionUiRequest?.let { request ->
             SharedPiExtensionUiDialog(
                 request = request,
                 onResult = { value ->
@@ -5761,6 +5771,7 @@ private fun SharedChatScreen(
     onDeleteSession: (String) -> Unit,
     onExportSession: (String) -> Unit,
     onOpenSettings: () -> Unit,
+    onOpenFreeHand: (() -> Unit)?,
     onDrawerOpened: () -> Unit,
     drawerOpenedEventRegistered: Boolean,
     useTabletLayout: Boolean,
@@ -5911,6 +5922,7 @@ private fun SharedChatScreen(
         val latestOnExportSession by rememberUpdatedState(onExportSession)
         val latestOnDeleteSession by rememberUpdatedState(onDeleteSession)
         val latestOnOpenSettings by rememberUpdatedState(onOpenSettings)
+        val latestOnOpenFreeHand by rememberUpdatedState(onOpenFreeHand)
         val latestDismissKeyboard by rememberUpdatedState(dismissKeyboard)
 
         DisposableEffect(Unit) {
@@ -5941,6 +5953,7 @@ private fun SharedChatScreen(
                             if (id.isNotBlank()) latestOnDeleteSession(id)
                         }
                         "openSettings" -> latestOnOpenSettings()
+                        "openFreeHand" -> latestOnOpenFreeHand?.invoke()
                         "dismissKeyboard" -> latestDismissKeyboard()
                         "drawerOpened" -> {
                             if (drawerOpenedEventGate.onMobileDrawerOpened(latestDrawerOpenedEventRegistered)) {
@@ -5981,9 +5994,11 @@ private fun SharedChatScreen(
             sidebarSaveLabel,
             sidebarCloseLabel,
             sidebarMenuLabel,
+            onOpenFreeHand != null,
         ) {
             buildJsonObject {
                 put("visible", sidebarVisible)
+                put("freeHandAvailable", onOpenFreeHand != null)
                 put("dark", isDarkTheme)
                 put("reduceMotion", reduceMotion)
                 put("rtl", isRtl)
@@ -6216,7 +6231,7 @@ private fun SharedChatScreen(
         isDuo = isDuo,
         useNativeSidebar = useNativeSidebar,
         nativeSidebarLeadingInsetDp = nativeSidebarLeadingInsetDp,
-        nativeSidebarObscuresChat = nativeSidebarObscuresChat,
+        nativeSidebarObscuresChat = nativeSidebarObscuresChat || !sidebarHostAllowed,
         reduceMotion = reduceMotion,
         expanded = useTabletLayout && (!isDuo || !fold.active),
         drawerState = drawerState,
@@ -6242,6 +6257,15 @@ private fun SharedChatScreen(
                     }
                 },
                 headerContent = {
+                    onOpenFreeHand?.let { open ->
+                        FreeHandWorkspaceEntry {
+                            dismissKeyboard()
+                            scope.launch {
+                                drawerState.close()
+                                open()
+                            }
+                        }
+                    }
                     SharedAetherExtensionSlot(SharedExtensionSlotDrawerHeader)
                 },
                 footerContent = {

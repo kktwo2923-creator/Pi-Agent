@@ -107,6 +107,8 @@ import com.zhousl.aether.data.resolveModelSettings
 import com.zhousl.aether.data.resolveStoredOrAutomaticModelKey
 import com.zhousl.aether.termux.TermuxSetupIssue
 import com.zhousl.aether.termux.TermuxSetupState
+import com.zhousl.aether.runtime.AndroidAlpineFileManagerRuntime
+import com.zhousl.aether.runtime.FreeHandWorkspace
 import com.zhousl.aether.runtime.AlpineSetupProgress
 import com.zhousl.aether.runtime.AlpineTerminalLaunchSpec
 import com.zhousl.aether.runtime.AlpineSetupActivity
@@ -175,6 +177,9 @@ class AetherViewModel(
     application: Application,
 ) : AndroidViewModel(application) {
     private val runtime = application.aetherRuntime
+    internal val freeHandWorkspace by lazy {
+        FreeHandWorkspace(AndroidAlpineFileManagerRuntime(runtime.alpineRuntime), viewModelScope)
+    }
     private val diagnosticLogger = runtime.diagnosticLogger
     private val settingsRepository = runtime.settingsRepository
     private val modKernel = runtime.modKernel
