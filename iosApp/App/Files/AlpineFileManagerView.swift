@@ -47,10 +47,11 @@ struct AlpineFileEntry: Identifiable, Hashable {
 struct AlpineFileManagerView: View {
     @Environment(\.dismiss) private var dismiss
     let host: AetherRuntimeHost
+    var initialPath = "/"
 
     var body: some View {
         NavigationStack {
-            AlpineDirectoryView(host: host, path: "/")
+            AlpineDirectoryView(host: host, path: initialPath)
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) {
                         Button("Done") { dismiss() }

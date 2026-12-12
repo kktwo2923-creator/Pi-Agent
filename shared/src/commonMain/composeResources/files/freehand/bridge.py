@@ -109,8 +109,10 @@ def run(request, root):
     session.mkdir()
     (session / 'prompt.md').write_text(request['prompt'], encoding='utf-8')
     config = dict(model=request['model'], provider='openai-chat', api_base='', auth='none',
-                  workdir=str(Path.cwd()), max_turns=128, status_line=True,
-                  shell_environment_policy={'inherit': 'core'}, progress_updates=True)
+                  workdir=str(Path.cwd()), status_line=True, shell_environment_policy={'inherit': 'core'},
+                  max_turns=request.get('max_turns', 128), bash_timeout_s=request.get('bash_timeout_s', 120),
+                  tool_output_max_chars=request.get('tool_output_max_chars', 40000),
+                  progress_updates=request.get('progress_updates', True))
     (session / 'config.json').write_text(json.dumps(config))
     agent = Agent(session)
     agent.log_to_stderr = False

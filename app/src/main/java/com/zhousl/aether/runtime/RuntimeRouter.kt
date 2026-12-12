@@ -1,6 +1,7 @@
 package com.zhousl.aether.runtime
 
 import com.zhousl.aether.data.AppSettings
+import com.zhousl.aether.data.ChatEngine
 import com.zhousl.aether.data.LocalRuntimeId
 import org.json.JSONObject
 
@@ -13,6 +14,10 @@ class RuntimeRouter(
         environment: String?,
     ): LocalRuntime? {
         val requested = environment?.trim().orEmpty().lowercase()
+        // FreeHand always runs in Alpine, even if Pi defaults to Termux. Keep explicit paths intact.
+        if (settings.chatEngine == ChatEngine.FreeHand && (requested.isEmpty() || requested == "default")) {
+            return alpineRuntime
+        }
         val runtimeId = when (requested) {
             "", "default" -> settings.defaultRuntimeId
                 ?: chooseOnlyEnabled(settings)

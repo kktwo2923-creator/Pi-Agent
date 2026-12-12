@@ -97,11 +97,12 @@ private enum class AndroidFileSort { Name, Date, Size }
 @Composable
 internal fun AndroidAlpineFileManagerScreen(
     runtime: AndroidAlpineFileManagerRuntime,
+    initialPath: String = "/",
     onBack: () -> Unit,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    var path by remember { mutableStateOf("/") }
+    var path by remember(initialPath) { mutableStateOf(initialPath) }
     var entries by remember { mutableStateOf<List<AndroidAlpineFileEntry>>(emptyList()) }
     var loading by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
@@ -232,7 +233,7 @@ internal fun AndroidAlpineFileManagerScreen(
             editorFile = null
             return true
         }
-        if (path != "/") {
+        if (path != initialPath && path != "/") {
             path = path.substringBeforeLast('/', "").ifBlank { "/" }
             query = ""
             return true

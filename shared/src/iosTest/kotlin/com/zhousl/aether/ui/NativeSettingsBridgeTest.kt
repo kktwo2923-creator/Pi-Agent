@@ -3,6 +3,8 @@ package com.zhousl.aether.ui
 import com.zhousl.aether.data.AppLanguage
 import com.zhousl.aether.data.AppSettings
 import com.zhousl.aether.data.AppThemeMode
+import com.zhousl.aether.data.ChatEngine
+import com.zhousl.aether.data.FreeHandOptions
 import com.zhousl.aether.data.LlmCustomHeader
 import com.zhousl.aether.data.LlmProviderConfig
 import com.zhousl.aether.data.PiProviderEnvironmentVariable
@@ -26,6 +28,22 @@ import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 class NativeSettingsBridgeTest {
+    @Test
+    fun enginePatchesArePartialAndRespectBusySession() {
+        val settings = AppSettings(modelId = "keep", freeHandOptions = FreeHandOptions(maxTurns = 16))
+        val patch = Json.parseToJsonElement(
+            """{"chatEngine":"FreeHand","showEngineSelector":false,"freeHandOptions":{"progressUpdates":false}}"""
+        ).jsonObject
+        assertEquals(ChatEngine.Pi, settings.withNativeSettingsPatch(patch, engineSwitchEnabled = false).chatEngine)
+        val updated = settings.withNativeSettingsPatch(patch)
+        assertEquals(ChatEngine.FreeHand, updated.chatEngine)
+        assertEquals("keep", updated.modelId)
+        assertFalse(updated.showEngineSelector)
+        assertEquals(FreeHandOptions(maxTurns = 16, progressUpdates = false), updated.freeHandOptions)
+        val reset = Json.parseToJsonElement("""{"freeHandOptions":{"reset":true}}""").jsonObject
+        assertEquals(updated.copy(freeHandOptions = FreeHandOptions()), updated.withNativeSettingsPatch(reset))
+    }
+
     @Test
     fun providerResultsCarryRequestAndSessionIdentityWithoutRequiringAuthentication() {
         val snapshot = Json.parseToJsonElement(buildNativeSettingsSnapshot(

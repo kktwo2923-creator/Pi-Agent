@@ -178,6 +178,30 @@ data class AlpineEnvironmentVariable(
 enum class ChatEngine { Pi, FreeHand }
 
 @Serializable
+data class FreeHandOptions(
+    val maxTurns: Int = 128,
+    val bashTimeoutSeconds: Int = 120,
+    val toolOutputMaxChars: Int = 40_000,
+    val progressUpdates: Boolean = true,
+) {
+    // Reject unsupported values from older backups or a native settings patch.
+    fun normalized(): FreeHandOptions {
+        val defaults = FreeHandOptions()
+        return copy(
+            maxTurns = maxTurns.takeIf { it in turnChoices } ?: defaults.maxTurns,
+            bashTimeoutSeconds = bashTimeoutSeconds.takeIf { it in timeoutChoices } ?: defaults.bashTimeoutSeconds,
+            toolOutputMaxChars = toolOutputMaxChars.takeIf { it in outputChoices } ?: defaults.toolOutputMaxChars,
+        )
+    }
+
+    companion object {
+        val turnChoices = listOf(8, 16, 32, 64, 128, 256)
+        val timeoutChoices = listOf(30, 60, 120, 300, 600)
+        val outputChoices = listOf(4_000, 10_000, 20_000, 40_000, 80_000)
+    }
+}
+
+@Serializable
 data class AppSettings(
     val piProviderId: String = DefaultPiProviderId,
     val providerConfigId: String = "",
@@ -228,6 +252,8 @@ data class AppSettings(
     val privacyPolicyAccepted: Boolean = false,
     val lastUpdateCheckAtMillis: Long = 0L,
     val chatEngine: ChatEngine = ChatEngine.Pi,
+    val showEngineSelector: Boolean = true,
+    val freeHandOptions: FreeHandOptions = FreeHandOptions(),
 )
 
 /** Root/Shizuku is only used when the user enables Virtual Display. */
@@ -283,7 +309,8 @@ fun serializeAppSettings(settings: AppSettings): String = AppSettingsJson.encode
 
 fun parseAppSettings(value: String, fallback: AppSettings = AppSettings()): AppSettings =
     if (value.isBlank()) fallback else runCatching {
-        AppSettingsJson.decodeFromString<AppSettings>(value)
+        val decoded = AppSettingsJson.decodeFromString<AppSettings>(value)
+        decoded.copy(freeHandOptions = decoded.freeHandOptions.normalized())
     }.getOrDefault(fallback)
 
 fun defaultAppLanguage(): AppLanguage {

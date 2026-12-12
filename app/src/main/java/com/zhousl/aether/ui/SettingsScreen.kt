@@ -161,6 +161,8 @@ import com.zhousl.aether.data.AetherAppExtensionError
 import com.zhousl.aether.data.AgentModeAuthorizationIssue
 import com.zhousl.aether.phoneuse.PhoneUseAccessibilityService
 import com.zhousl.aether.data.AppSettings
+import com.zhousl.aether.data.ChatEngine
+import com.zhousl.aether.data.FreeHandOptions
 import com.zhousl.aether.data.PhoneUseInputStrategy
 import com.zhousl.aether.data.PhoneUseOutputStrategy
 import com.zhousl.aether.data.AgentModeDisplayOrientation
@@ -231,6 +233,9 @@ import kotlinx.coroutines.launch
 
 private enum class SettingsPage {
     Hub,
+    Engines,
+    WorkspaceFiles,
+    WorkspaceTerminal,
     General,
     Providers,
     DefaultModels,
@@ -269,6 +274,7 @@ private const val SettingsAutoRefreshIntervalMillis = 5_000L
 
 private fun SettingsPage.depth(): Int = when (this) {
     SettingsPage.Hub -> 0
+    SettingsPage.Engines,
     SettingsPage.General,
     SettingsPage.Providers,
     SettingsPage.Personalization,
@@ -284,6 +290,8 @@ private fun SettingsPage.depth(): Int = when (this) {
     SettingsPage.Statistics,
     SettingsPage.Developer,
     SettingsPage.About -> 1
+    SettingsPage.WorkspaceFiles,
+    SettingsPage.WorkspaceTerminal,
     SettingsPage.DefaultModels,
     SettingsPage.AddProvider,
     SettingsPage.EditProvider,
@@ -433,7 +441,11 @@ fun SettingsScreen(
     autoCleanOldCommandHistory: Boolean,
     oldCommandHistoryRetentionHours: Int,
     termuxEnvironmentVariables: List<TermuxEnvironmentVariable>,
-    phoneUseSettings: AppSettings,
+    appSettings: AppSettings,
+    engineSwitchEnabled: Boolean,
+    onSelectEngine: (ChatEngine) -> Unit,
+    onShowEngineSelector: (Boolean) -> Unit,
+    onFreeHandOptions: (FreeHandOptions) -> Unit,
     virtualDisplayAuthorizationState: AgentModeAuthorizationState,
     isAuthorizingVirtualDisplay: Boolean,
     onSaveAgentModeDisplayOrientation: (AgentModeDisplayOrientation) -> Unit,
@@ -660,6 +672,7 @@ fun SettingsScreen(
 
     // Determine parent page for back navigation
     fun parentPage(): SettingsPage = when (page) {
+        SettingsPage.WorkspaceFiles, SettingsPage.WorkspaceTerminal -> SettingsPage.Engines
         SettingsPage.DefaultModels -> SettingsPage.Providers
         SettingsPage.DefaultChatModel,
         SettingsPage.DefaultTitleModel,
@@ -719,6 +732,7 @@ fun SettingsScreen(
         pageStateHolder.SaveableStateProvider(pageStateKey) {
             when (targetPage) {
             SettingsPage.Hub -> SettingsHub(
+                engine = appSettings.chatEngine,
                 generalSettingsSummary = settingsGeneralSummary(
                     language = languageValue,
                     themeMode = themeModeValue,
@@ -772,6 +786,17 @@ fun SettingsScreen(
                     currentPage = page.name
                 },
                 onBack = ::persistAndExit,
+            )
+
+            SettingsPage.Engines -> EngineSettingsPage(
+                settings = appSettings,
+                switchEnabled = engineSwitchEnabled,
+                alpineReady = alpineSetupState.isReady,
+                onSelect = onSelectEngine,
+                onShowSelector = onShowEngineSelector,
+                onOptions = onFreeHandOptions,
+                onNavigate = { currentPage = it.name },
+                onBack = { currentPage = SettingsPage.Hub.name },
             )
 
             SettingsPage.General -> GeneralSettingsPageV2(
@@ -1232,17 +1257,16 @@ fun SettingsScreen(
                 onBack = { currentPage = SettingsPage.Hub.name },
             )
 
-            SettingsPage.AlpineTerminal -> AlpineTerminalScreen(
+            SettingsPage.WorkspaceTerminal, SettingsPage.AlpineTerminal -> AlpineTerminalScreen(
                 createLaunchSpec = onCreateAlpineTerminalLaunchSpec,
-                onBack = { currentPage = SettingsPage.Alpine.name },
+                onBack = { currentPage = parentPage().name },
             )
 
-            SettingsPage.AlpineFiles -> {
-                AndroidAlpineFileManagerScreen(
-                    runtime = alpineFileManagerRuntime,
-                    onBack = { currentPage = SettingsPage.Alpine.name },
-                )
-            }
+            SettingsPage.WorkspaceFiles, SettingsPage.AlpineFiles -> AndroidAlpineFileManagerScreen(
+                runtime = alpineFileManagerRuntime,
+                initialPath = if (targetPage == SettingsPage.WorkspaceFiles) "/workspace" else "/",
+                onBack = { currentPage = parentPage().name },
+            )
 
             SettingsPage.AlpineChrome -> AlpineChromeScreen(
                 onStart = onStartAlpineChrome,
@@ -1261,9 +1285,9 @@ fun SettingsScreen(
             )
 
             SettingsPage.AgentMode -> PhoneUseSettingsPage(
-                settings = phoneUseSettings,
+                settings = appSettings,
                 onEnabledChanged = {
-                    onSaveAgentModeAuthorization(it, phoneUseSettings.agentModeAuthorizationMethod)
+                    onSaveAgentModeAuthorization(it, appSettings.agentModeAuthorizationMethod)
                 },
                 onOptionsChanged = onSavePhoneUseOptions,
                 onDisplayOrientationChanged = onSaveAgentModeDisplayOrientation,
@@ -1275,8 +1299,8 @@ fun SettingsScreen(
             )
 
             SettingsPage.VirtualDisplayAuthorization -> VirtualDisplayAuthorizationPage(
-                selectedMethod = phoneUseSettings.agentModeAuthorizationMethod,
-                enabled = phoneUseSettings.phoneUseVirtualDisplayEnabled,
+                selectedMethod = appSettings.agentModeAuthorizationMethod,
+                enabled = appSettings.phoneUseVirtualDisplayEnabled,
                 state = virtualDisplayAuthorizationState,
                 isAuthorizing = isAuthorizingVirtualDisplay,
                 onAuthorize = onAuthorizeVirtualDisplay,
@@ -1348,7 +1372,98 @@ fun SettingsScreen(
 // -----------------------------------------------------------------------------
 
 @Composable
+private fun EngineSettingsPage(
+    settings: AppSettings,
+    switchEnabled: Boolean,
+    alpineReady: Boolean,
+    onSelect: (ChatEngine) -> Unit,
+    onShowSelector: (Boolean) -> Unit,
+    onOptions: (FreeHandOptions) -> Unit,
+    onNavigate: (SettingsPage) -> Unit,
+    onBack: () -> Unit,
+) {
+    val options = settings.freeHandOptions
+    SubPageScaffold(title = stringResource(R.string.engines_title), onBack = onBack) {
+        SettingsCardGroup {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(stringResource(R.string.engines_current), style = MaterialTheme.typography.titleMedium, color = AetherOnSurface)
+                ChatEngineSelector(settings.chatEngine, switchEnabled, onSelect)
+                Text(
+                    stringResource(if (switchEnabled) R.string.engines_next else R.string.engines_busy),
+                    style = MaterialTheme.typography.bodySmall, color = AetherOnSurfaceVariant,
+                )
+                SettingsToggleRow(
+                    title = stringResource(R.string.engines_show_selector), subtitle = "",
+                    checked = settings.showEngineSelector, verticalAlignment = Alignment.CenterVertically,
+                    onCheckedChange = onShowSelector,
+                )
+            }
+        }
+        Spacer(Modifier.height(16.dp))
+        SettingsCardGroup {
+            Column(Modifier.padding(start = 16.dp, top = 16.dp, end = 16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(stringResource(R.string.engines_shared), style = MaterialTheme.typography.titleMedium, color = AetherOnSurface)
+                Text(stringResource(R.string.engines_shared_detail), style = MaterialTheme.typography.bodySmall, color = AetherOnSurfaceVariant)
+                Text(stringResource(R.string.engines_separate), style = MaterialTheme.typography.bodySmall, color = AetherOnSurfaceVariant)
+            }
+            if (alpineReady) {
+                SettingsNavRow(Icons.Rounded.Folder, stringResource(R.string.engines_files), "/workspace") {
+                    onNavigate(SettingsPage.WorkspaceFiles)
+                }
+                SettingsNavRow(Icons.Rounded.Terminal, stringResource(R.string.settings_open_terminal), "Alpine") {
+                    onNavigate(SettingsPage.WorkspaceTerminal)
+                }
+            } else {
+                SettingsNavRow(Icons.Rounded.Code, "Alpine", stringResource(R.string.engines_setup)) {
+                    onNavigate(SettingsPage.Alpine)
+                }
+            }
+        }
+        Spacer(Modifier.height(20.dp))
+        Text(
+            stringResource(R.string.engines_freehand), modifier = Modifier.padding(horizontal = 4.dp),
+            style = MaterialTheme.typography.labelLarge, color = AetherOnSurfaceVariant,
+        )
+        Spacer(Modifier.height(8.dp))
+        SettingsCardGroup {
+            EngineLimit(stringResource(R.string.engines_turns), options.maxTurns, FreeHandOptions.turnChoices) {
+                onOptions(options.copy(maxTurns = it))
+            }
+            EngineLimit(stringResource(R.string.engines_timeout), options.bashTimeoutSeconds, FreeHandOptions.timeoutChoices) {
+                onOptions(options.copy(bashTimeoutSeconds = it))
+            }
+            EngineLimit(stringResource(R.string.engines_output), options.toolOutputMaxChars, FreeHandOptions.outputChoices) {
+                onOptions(options.copy(toolOutputMaxChars = it))
+            }
+            Column(Modifier.padding(16.dp)) {
+                SettingsToggleRow(
+                    title = stringResource(R.string.engines_progress), subtitle = stringResource(R.string.engines_progress_detail),
+                    checked = options.progressUpdates, verticalAlignment = Alignment.CenterVertically,
+                ) { onOptions(options.copy(progressUpdates = it)) }
+            }
+        }
+        Spacer(Modifier.height(8.dp))
+        SettingsSubtleActionButton(
+            label = stringResource(R.string.engines_reset), icon = Icons.Rounded.Refresh,
+            enabled = options != FreeHandOptions(), modifier = Modifier.fillMaxWidth(),
+            onClick = { onOptions(FreeHandOptions()) },
+        )
+    }
+}
+
+@Composable
+private fun EngineLimit(label: String, value: Int, choices: List<Int>, onSelect: (Int) -> Unit) {
+    SelectionDropdownField(
+        label = label, supportingText = "", selectedLabel = value.toString(),
+        options = choices.map { choice ->
+            SelectionOption(choice.toString(), choice.toString(), "", choice == value) { onSelect(choice) }
+        },
+    )
+}
+
+@Composable
 private fun SettingsHub(
+    engine: ChatEngine,
     generalSettingsSummary: String,
     activeProviderName: String,
     systemPromptSnippet: String,
@@ -1413,6 +1528,15 @@ private fun SettingsHub(
                         subtitle = generalSettingsSummary.ifBlank { stringResource(R.string.settings_general_hint) },
                         onClick = { onNavigate(SettingsPage.General) },
                     )
+                    if (!BuildConfig.SHOWCASE_MODE) {
+                        CardDivider()
+                        SettingsNavRow(
+                            icon = Icons.Rounded.Terminal,
+                            title = stringResource(R.string.engines_title),
+                            subtitle = stringResource(R.string.engines_summary, engine.name),
+                            onClick = { onNavigate(SettingsPage.Engines) },
+                        )
+                    }
                 }
 
                 Spacer(Modifier.height(16.dp))

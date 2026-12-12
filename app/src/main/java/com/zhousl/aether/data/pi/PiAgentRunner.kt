@@ -82,6 +82,7 @@ class PiAgentRunner(
                 onStreamingStatus(StreamingStatus("FreeHand"))
                 val model = settings.toPiModelConfig(thinkingLevelMap, isReasoningModel, modelsDevThinkingLevels, modelsDevLimits)
                 val result = checkNotNull(freeHand).runTurn(
+                    options = settings.freeHandOptions,
                     model = settings.modelId,
                     messagesJson = messages.toPiJson().toString(),
                     instructions = (listOf(settings.systemPrompt) + activeSkills.map { it.bodyMarkdown }).joinToString("\n\n"),

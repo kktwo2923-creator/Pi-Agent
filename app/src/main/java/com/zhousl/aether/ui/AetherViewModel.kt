@@ -28,6 +28,7 @@ import com.zhousl.aether.data.AgentWorkspaceMode
 import com.zhousl.aether.data.AlpineEnvironmentVariable
 import com.zhousl.aether.data.AppLanguage
 import com.zhousl.aether.data.AppSettings
+import com.zhousl.aether.data.FreeHandOptions
 import com.zhousl.aether.data.ChatEngine
 import com.zhousl.aether.data.normalizeReasoningEffort
 import com.zhousl.aether.data.AppThemeMode
@@ -2537,6 +2538,17 @@ class AetherViewModel(
         viewModelScope.launch {
             settingsRepository.updateLanguage(language)
         }
+    }
+
+    fun setEngineSelectorVisible(visible: Boolean) {
+        _uiState.update { it.copy(settings = it.settings.copy(showEngineSelector = visible)) }
+        viewModelScope.launch { settingsRepository.updateEngineSelectorVisibility(visible) }
+    }
+
+    fun setFreeHandOptions(options: FreeHandOptions) {
+        val normalized = options.normalized()
+        _uiState.update { it.copy(settings = it.settings.copy(freeHandOptions = normalized)) }
+        viewModelScope.launch { settingsRepository.updateFreeHandOptions(normalized) }
     }
 
     fun selectChatEngine(engine: ChatEngine) {
@@ -6239,6 +6251,14 @@ class AetherViewModel(
         put("llmInactivityReconnectTimeoutSeconds", llmInactivityReconnectTimeoutSeconds)
         put("keepTasksRunningInBackground", keepTasksRunningInBackground)
         put("notifyOnTaskCompletion", notifyOnTaskCompletion)
+        put("chatEngine", chatEngine.name)
+        put("showEngineSelector", showEngineSelector)
+        put("freeHandOptions", JSONObject().apply {
+            put("maxTurns", freeHandOptions.maxTurns)
+            put("bashTimeoutSeconds", freeHandOptions.bashTimeoutSeconds)
+            put("toolOutputMaxChars", freeHandOptions.toolOutputMaxChars)
+            put("progressUpdates", freeHandOptions.progressUpdates)
+        })
         put("agentWorkspaceMode", agentWorkspaceMode.storageValue)
         put("termuxSetupCompleted", termuxSetupCompleted)
         put("termuxSetupNoticeDismissed", termuxSetupNoticeDismissed)
@@ -6315,6 +6335,17 @@ class AetherViewModel(
             )
         }
         return AppSettings(
+            chatEngine = ChatEngine.entries.firstOrNull { it.name == json.optString("chatEngine") } ?: defaults.chatEngine,
+            showEngineSelector = json.optBoolean("showEngineSelector", defaults.showEngineSelector),
+            freeHandOptions = json.optJSONObject("freeHandOptions")?.let { options ->
+                val fallback = defaults.freeHandOptions
+                FreeHandOptions(
+                    maxTurns = options.optInt("maxTurns", fallback.maxTurns),
+                    bashTimeoutSeconds = options.optInt("bashTimeoutSeconds", fallback.bashTimeoutSeconds),
+                    toolOutputMaxChars = options.optInt("toolOutputMaxChars", fallback.toolOutputMaxChars),
+                    progressUpdates = options.optBoolean("progressUpdates", fallback.progressUpdates),
+                ).normalized()
+            } ?: defaults.freeHandOptions,
             piProviderId = importedPiProviderId,
             providerConfigId = json.optString("providerConfigId"),
             providerAuthMethod = com.zhousl.aether.data.ProviderAuthMethod.fromStorage(

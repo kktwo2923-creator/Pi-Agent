@@ -1040,7 +1040,7 @@ private fun AetherAppContent(
                     ) {
                         ConversationScreen(
                     engineSelector = {
-                        if (!com.zhousl.aether.BuildConfig.SHOWCASE_MODE) {
+                        if (!com.zhousl.aether.BuildConfig.SHOWCASE_MODE && uiState.settings.showEngineSelector) {
                             ChatEngineSelector(uiState.settings.chatEngine, !isCurrentSessionRunning, viewModel::selectChatEngine)
                         }
                     },
@@ -1184,7 +1184,11 @@ private fun AetherAppContent(
                     oldCommandHistoryRetentionHours =
                         uiState.settings.oldCommandHistoryRetentionHours,
                     termuxEnvironmentVariables = uiState.settings.termuxEnvironmentVariables,
-                    phoneUseSettings = uiState.settings,
+                    appSettings = uiState.settings,
+                    engineSwitchEnabled = !isCurrentSessionRunning,
+                    onSelectEngine = viewModel::selectChatEngine,
+                    onShowEngineSelector = viewModel::setEngineSelectorVisible,
+                    onFreeHandOptions = viewModel::setFreeHandOptions,
                     virtualDisplayAuthorizationState = uiState.virtualDisplayAuthorizationState,
                     isAuthorizingVirtualDisplay = uiState.isAuthorizingVirtualDisplay,
                     onSavePhoneUseOptions = viewModel::savePhoneUseOptions,

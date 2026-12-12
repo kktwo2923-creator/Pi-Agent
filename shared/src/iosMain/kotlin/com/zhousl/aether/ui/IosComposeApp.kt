@@ -205,6 +205,7 @@ import com.zhousl.aether.data.ProviderModelOption
 import com.zhousl.aether.data.AetherSettingsStore
 import com.zhousl.aether.data.AppSettings
 import com.zhousl.aether.data.ChatEngine
+import com.zhousl.aether.data.FreeHandOptions
 import com.zhousl.aether.runtime.FreeHandEngine
 import com.zhousl.aether.runtime.needsPiHistoryRebuild
 import com.zhousl.aether.data.AutomaticModelPurpose
@@ -1977,6 +1978,7 @@ fun IosComposeApp(
             )
             val config = resolveProviderForModel(requestedKey, fallbackModelKey)
             val freeHand = sharedAppSettings.chatEngine == ChatEngine.FreeHand
+            val turnOptions = sharedAppSettings.freeHandOptions
             if (freeHand && chromeEnabled) {
                 transientMessage = "FreeHand 使用本地终端，请先关闭 Chrome，或切回 Pi。"
                 return
@@ -2177,6 +2179,7 @@ fun IosComposeApp(
                     val reasoningTraceToolRoutingEnabled = config.supportsSharedVisibleReasoningTrace()
                     chatClient.runTurn(
                         freeHand = if (freeHand) FreeHandEngine(runtime) else null,
+                        freeHandOptions = turnOptions,
                         config = config,
                         messages = turnMessages,
                         sessionId = target.id,
@@ -3124,6 +3127,7 @@ fun IosComposeApp(
             operation = nativeOperation,
             piExtensions = nativePiExtensionsState,
             alpine = nativeAlpineState,
+            engineSwitchEnabled = !currentSession.isWorking,
         )
         SideEffect {
             nativeSettingsHost?.publishSnapshot(
@@ -3138,9 +3142,16 @@ fun IosComposeApp(
                     }.getOrNull() ?: JsonObject(emptyMap())
                     if (command.startsWith("pi_extension") && nativePiExtensionsState.operation.isNotBlank()) return
                     when (command) {
-                        "update_settings" -> persistResolvedAppSettings(
-                            sharedAppSettings.withNativeSettingsPatch(payload),
-                        )
+                        "update_settings" -> {
+                            val updated = sharedAppSettings.withNativeSettingsPatch(payload, !currentSession.isWorking)
+                            // These controls must not re-select the default model or provider.
+                            if (payload.keys.all { it == "chatEngine" || it == "showEngineSelector" || it == "freeHandOptions" }) {
+                                sharedAppSettings = updated
+                                appScope.launch { settingsStore?.saveGeneralSettings(updated) }
+                            } else {
+                                persistResolvedAppSettings(updated)
+                            }
+                        }
                         "provider_upsert" -> parseProviderConfigs("[$payloadJson]")
                             .firstOrNull()
                             ?.let(::upsertProviderConfig)
@@ -3859,7 +3870,7 @@ fun IosComposeApp(
                 Box(Modifier.fillMaxSize()) {
                     SharedChatScreen(
                     engineSelector = {
-                        if (!showcaseEnabled) {
+                        if (!showcaseEnabled && sharedAppSettings.showEngineSelector) {
                             ChatEngineSelector(sharedAppSettings.chatEngine, !currentSession.isWorking) { selected ->
                                 sharedAppSettings = sharedAppSettings.copy(chatEngine = selected)
                                 appScope.launch { settingsStore?.saveGeneralSettings(sharedAppSettings) }
@@ -9007,7 +9018,14 @@ internal fun buildNativeSettingsSnapshot(
         ready = settings.alpineSetupCompleted,
         issue = if (settings.alpineSetupCompleted) "ready" else "not_installed",
     ),
+    engineSwitchEnabled: Boolean = true,
 ): String = buildJsonObject {
+    put("engineSwitchEnabled", engineSwitchEnabled)
+    put("freeHandChoices", buildJsonObject {
+        put("maxTurns", buildJsonArray { FreeHandOptions.turnChoices.forEach { add(it) } })
+        put("bashTimeoutSeconds", buildJsonArray { FreeHandOptions.timeoutChoices.forEach { add(it) } })
+        put("toolOutputMaxChars", buildJsonArray { FreeHandOptions.outputChoices.forEach { add(it) } })
+    })
     val serializedSettings = Json.parseToJsonElement(serializeAppSettings(settings)) as JsonObject
     put("settings", JsonObject(serializedSettings + mapOf(
         "language" to JsonPrimitive(settings.language.storageValue),
@@ -9304,7 +9322,22 @@ internal fun buildNativeSettingsSnapshot(
 }
 .toString()
 
-internal fun AppSettings.withNativeSettingsPatch(patch: JsonObject): AppSettings = copy(
+internal fun AppSettings.withNativeSettingsPatch(
+    patch: JsonObject,
+    engineSwitchEnabled: Boolean = true,
+): AppSettings = copy(
+    chatEngine = if (engineSwitchEnabled) {
+        ChatEngine.entries.firstOrNull { it.name == patch.nativeString("chatEngine") } ?: chatEngine
+    } else chatEngine,
+    showEngineSelector = patch.nativeBoolean("showEngineSelector") ?: showEngineSelector,
+    freeHandOptions = (patch["freeHandOptions"] as? JsonObject)?.let { fields ->
+        if (fields.nativeBoolean("reset") == true) FreeHandOptions() else freeHandOptions.copy(
+            maxTurns = fields.nativeInt("maxTurns") ?: freeHandOptions.maxTurns,
+            bashTimeoutSeconds = fields.nativeInt("bashTimeoutSeconds") ?: freeHandOptions.bashTimeoutSeconds,
+            toolOutputMaxChars = fields.nativeInt("toolOutputMaxChars") ?: freeHandOptions.toolOutputMaxChars,
+            progressUpdates = fields.nativeBoolean("progressUpdates") ?: freeHandOptions.progressUpdates,
+        ).normalized()
+    } ?: freeHandOptions,
     language = patch.nativeStringOrNull("language")
         ?.let(com.zhousl.aether.data.AppLanguage::fromStorage) ?: language,
     themeMode = patch.nativeStringOrNull("themeMode")

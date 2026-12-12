@@ -1,5 +1,6 @@
 package com.zhousl.aether.data.pi
 
+import com.zhousl.aether.data.FreeHandOptions
 import com.zhousl.aether.data.LlmProviderConfig
 import com.zhousl.aether.data.ModelsDevModelLimits
 import com.zhousl.aether.data.PiProviderCatalog
@@ -208,6 +209,7 @@ class SharedPiChatClient(
         onStreamingStatus: suspend (SharedPiStreamingStatus?) -> Unit = {},
         pollInjectedUserMessages: suspend () -> List<SharedPiChatMessage> = { emptyList() },
         freeHand: FreeHandEngine? = null,
+        freeHandOptions: FreeHandOptions = FreeHandOptions(),
     ): SharedPiTurnResult {
         if (freeHand != null) {
             onStreamingStatus(SharedPiStreamingStatus("FreeHand"))
@@ -215,6 +217,7 @@ class SharedPiChatClient(
                 timeoutMillis, isReasoningModel ?: (reasoning != "off"), thinkingLevelMap, modelsDevThinkingLevels, modelsDevLimits,
             )
             val result = freeHand.runTurn(
+                options = freeHandOptions,
                 model = config.modelId,
                 messagesJson = messages.toPiMessages().toString(),
                 instructions = systemPrompt,

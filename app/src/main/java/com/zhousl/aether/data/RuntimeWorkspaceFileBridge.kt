@@ -33,7 +33,12 @@ class RuntimeWorkspaceFileBridge(
         val preferredRuntimeId = runtimeRouter.runtimeFor(settings, null)?.id
             ?: settings.defaultRuntimeId
             ?: LocalRuntimeId.Alpine
-        val runtimeOrder = listOf(preferredRuntimeId, preferredRuntimeId.alternate()).distinct()
+        // Never report a successful FreeHand upload into an inaccessible Termux directory.
+        val runtimeOrder = if (settings.chatEngine == ChatEngine.FreeHand) {
+            listOf(LocalRuntimeId.Alpine)
+        } else {
+            listOf(preferredRuntimeId, preferredRuntimeId.alternate())
+        }
         val failures = mutableListOf<String>()
 
         runtimeOrder.forEach { runtimeId ->

@@ -2,6 +2,7 @@ package com.zhousl.aether.runtime
 
 import com.zhousl.aether.data.AppSettings
 import com.zhousl.aether.data.ChatEngine
+import com.zhousl.aether.data.FreeHandOptions
 import com.zhousl.aether.data.parseAppSettings
 import com.zhousl.aether.data.serializeAppSettings
 import com.zhousl.aether.data.pi.PiSessionBranch
@@ -22,6 +23,31 @@ class FreeHandEngineTest {
         val restored = parseAppSettings(serializeAppSettings(settings))
         assertEquals(ChatEngine.FreeHand, restored.chatEngine)
         assertEquals("same-model", restored.modelId)
+    }
+
+    @Test fun oldSettingsKeepDefaultsAndNewPreferencesRoundTrip() {
+        val old = parseAppSettings("""{"chatEngine":"FreeHand"}""")
+        assertTrue(old.showEngineSelector)
+        assertEquals(FreeHandOptions(128, 120, 40_000, true), old.freeHandOptions)
+        val edited = old.copy(showEngineSelector = false, freeHandOptions = FreeHandOptions(32, 300, 10_000, false))
+        assertEquals(edited, parseAppSettings(serializeAppSettings(edited)))
+        val invalid = edited.copy(freeHandOptions = FreeHandOptions(0, -1, Int.MAX_VALUE, false))
+        assertEquals(edited.copy(freeHandOptions = FreeHandOptions(progressUpdates = false)),
+            parseAppSettings(serializeAppSettings(invalid)))
+    }
+
+    @Test fun perTurnOptionsReachGuestAndLimitIsReported() = runTest {
+        val process = FakeFreeHandProcess(listOf("""{"type":"ready"}""", """{"type":"error","reason":"stopped_max_turns"}"""))
+        val failure = assertFailsWith<IllegalStateException> {
+            process.run(options = FreeHandOptions(16, 60, 4_000, false))
+        }
+        val request = Json.parseToJsonElement(process.sent[1]).jsonObject
+        assertEquals(16, request.getValue("max_turns").jsonPrimitive.int)
+        assertEquals(60, request.getValue("bash_timeout_s").jsonPrimitive.int)
+        assertEquals(4_000, request.getValue("tool_output_max_chars").jsonPrimitive.int)
+        assertFalse(request.getValue("progress_updates").jsonPrimitive.boolean)
+        assertTrue(failure.message.orEmpty().contains("16"))
+        assertTrue(process.closed)
     }
 
     @Test fun switchingBackReplaysTheNativeChatNotTheStalePiLeaf() {
@@ -111,10 +137,11 @@ private class FakeFreeHandProcess(
     override suspend fun signal(signal: RuntimeProcessSignal) = Unit
     override suspend fun awaitExit() = RuntimeProcessExit(0)
     suspend fun run(
+        options: FreeHandOptions = FreeHandOptions(),
         infer: suspend (String, Boolean) -> String = { _, _ -> error("Unexpected inference") },
         onTool: suspend (String, String, String, String?, Boolean) -> Unit = { _,_,_,_,_ -> },
     ) = FreeHandEngine(this).runBundled(
         "model", """[{"role":"assistant","content":[{"type":"text","text":"之前的回答"}],"provider_payload":"not-for-guest"},{"role":"user","content":[]}]""",
-        "instructions", infer, onTool, {},
+        "instructions", options, infer, onTool, {},
     ) { FreeHandEngine.Core("bootstrap", "prompt", byteArrayOf(10)) }
 }

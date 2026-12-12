@@ -1,6 +1,7 @@
 package com.zhousl.aether.data
 
 import android.content.Context
+import androidx.datastore.preferences.core.MutablePreferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
@@ -122,6 +123,15 @@ class SettingsRepository(
         val storedWorkspaceMode = AgentWorkspaceMode.fromStorage(preferences[AGENT_WORKSPACE_MODE])
         val storedBaseUrl = preferences[BASE_URL] ?: defaults.baseUrl
         AppSettings(
+            showEngineSelector = preferences[SHOW_ENGINE_SELECTOR] ?: true,
+            freeHandOptions = defaults.freeHandOptions.let { fallback ->
+                FreeHandOptions(
+                    maxTurns = preferences[FREEHAND_MAX_TURNS] ?: fallback.maxTurns,
+                    bashTimeoutSeconds = preferences[FREEHAND_TIMEOUT] ?: fallback.bashTimeoutSeconds,
+                    toolOutputMaxChars = preferences[FREEHAND_OUTPUT] ?: fallback.toolOutputMaxChars,
+                    progressUpdates = preferences[FREEHAND_PROGRESS] ?: fallback.progressUpdates,
+                ).normalized()
+            },
             chatEngine = ChatEngine.entries.firstOrNull { it.name == preferences[CHAT_ENGINE] } ?: ChatEngine.Pi,
             piProviderId = preferences[PI_PROVIDER_ID]
                 ?.takeIf(String::isNotBlank)
@@ -455,6 +465,9 @@ class SettingsRepository(
         providerConfigs: List<LlmProviderConfig>,
     ) {
         context.dataStore.edit {
+            it[CHAT_ENGINE] = settings.chatEngine.name
+            it[SHOW_ENGINE_SELECTOR] = settings.showEngineSelector
+            it.setFreeHandOptions(settings.freeHandOptions)
             it[PI_PROVIDER_ID] = settings.piProviderId
             it[PROVIDER_CONFIG_ID] = settings.providerConfigId
             it[PROVIDER_AUTH_METHOD] = settings.providerAuthMethod.storageValue
@@ -542,6 +555,22 @@ class SettingsRepository(
 
     suspend fun updateLanguage(language: AppLanguage) {
         context.dataStore.edit { it[LANGUAGE] = language.storageValue }
+    }
+
+    suspend fun updateEngineSelectorVisibility(visible: Boolean) {
+        context.dataStore.edit { it[SHOW_ENGINE_SELECTOR] = visible }
+    }
+
+    private fun MutablePreferences.setFreeHandOptions(options: FreeHandOptions) {
+        val safe = options.normalized()
+        this[FREEHAND_MAX_TURNS] = safe.maxTurns
+        this[FREEHAND_TIMEOUT] = safe.bashTimeoutSeconds
+        this[FREEHAND_OUTPUT] = safe.toolOutputMaxChars
+        this[FREEHAND_PROGRESS] = safe.progressUpdates
+    }
+
+    suspend fun updateFreeHandOptions(options: FreeHandOptions) {
+        context.dataStore.edit { it.setFreeHandOptions(options) }
     }
 
     suspend fun updateChatEngine(engine: ChatEngine) {
@@ -730,6 +759,11 @@ class SettingsRepository(
         val AGENT_MODE_AUTHORIZATION_METHOD =
             stringPreferencesKey("agent_mode_authorization_method")
         val CHAT_ENGINE = stringPreferencesKey("chat_engine")
+        val SHOW_ENGINE_SELECTOR = booleanPreferencesKey("show_engine_selector")
+        val FREEHAND_MAX_TURNS = intPreferencesKey("freehand_max_turns")
+        val FREEHAND_TIMEOUT = intPreferencesKey("freehand_timeout_s")
+        val FREEHAND_OUTPUT = intPreferencesKey("freehand_output_chars")
+        val FREEHAND_PROGRESS = booleanPreferencesKey("freehand_progress")
         val LANGUAGE = stringPreferencesKey("language")
         val THEME_MODE = stringPreferencesKey("theme_mode")
         val DEFAULT_CHAT_MODEL_KEY = stringPreferencesKey("default_chat_model_key")

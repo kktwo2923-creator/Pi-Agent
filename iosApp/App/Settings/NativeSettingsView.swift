@@ -538,7 +538,7 @@ struct NativeSettingsView: View {
     @State private var selection: SettingsPage? = .providers
 
     private enum SettingsPage: Hashable {
-        case general, providers, personalization, reliability, skills, extensions
+        case general, engines, providers, personalization, reliability, skills, extensions
         case alpine, statistics, developer, about
         case extensionPage(String)
     }
@@ -577,6 +577,7 @@ struct NativeSettingsView: View {
         List(selection: usesDuoLayout ? $selection : .constant(nil)) {
             Section {
                 settingsLink(.general, "sparkles", model.text("General Settings", "通用设置"), generalSummary)
+                settingsLink(.engines, "cpu", model.text("Engines & workspace", "双核与工作区"), model.settingString("chatEngine", fallback: "Pi") + " · /workspace")
             }
             Section {
                 settingsLink(.providers, "cloud", model.text("Model Providers", "模型提供商"), providerSummary)
@@ -620,6 +621,7 @@ struct NativeSettingsView: View {
     private func settingsDestination(_ page: SettingsPage) -> some View {
         switch page {
         case .general: NativeGeneralSettingsView(model: model)
+        case .engines: NativeEngineSettingsView(model: model)
         case .providers: NativeProviderListView(model: model)
         case .personalization: NativePersonalizationSettingsView(model: model)
         case .reliability: NativeReliabilitySettingsView(model: model)
@@ -723,6 +725,78 @@ struct NativeSettingsView: View {
         case "light": model.text("Light", "浅色")
         case "dark": model.text("Dark", "深色")
         default: model.text("System", "跟随系统")
+        }
+    }
+}
+
+private struct NativeEngineSettingsView: View {
+    @ObservedObject var model: NativeSettingsModel
+    @State private var showsFiles = false
+    @State private var showsTerminal = false
+
+    private var canSwitch: Bool { model.bool(model.snapshot, "engineSwitchEnabled", fallback: true) }
+    private var options: [String: Any] { model.settings["freeHandOptions"] as? [String: Any] ?? [:] }
+
+    var body: some View {
+        Form {
+            Section {
+                Picker(model.text("Chat engine", "对话内核"), selection: Binding(
+                    get: { model.settingString("chatEngine", fallback: "Pi") },
+                    set: { model.patch(["chatEngine": $0]) }
+                )) {
+                    Text("Pi").tag("Pi")
+                    Text("FreeHand").tag("FreeHand")
+                }
+                .pickerStyle(.segmented)
+                .disabled(!canSwitch)
+                Toggle(model.text("Show engine switch in chat", "在聊天顶栏显示内核切换"), isOn: Binding(
+                    get: { model.settingBool("showEngineSelector", fallback: true) },
+                    set: { model.patch(["showEngineSelector": $0]) }
+                ))
+            } footer: {
+                Text(canSwitch ? model.text("Saved automatically. Applies to the next message.", "选择会自动保存，从下一条消息起生效。")
+                     : model.text("Wait for the current reply to finish before switching.", "当前对话正在生成，结束后可切换。"))
+            }
+            Section {
+                if model.bool(model.alpine, "ready") {
+                    Button { showsFiles = true } label: {
+                        Label(model.text("Shared files", "共享文件") + " · /workspace", systemImage: "folder")
+                    }
+                    Button { showsTerminal = true } label: { Label(model.text("Terminal", "终端"), systemImage: "terminal") }
+                } else {
+                    NavigationLink("Alpine") { NativeAlpineSettingsView(model: model) }
+                }
+            } header: {
+                Text(model.text("What is shared", "共享范围"))
+            } footer: {
+                Text(model.text("Both engines share chats, model settings, custom instructions, selected skills and /workspace files. Logs and execution state are separate. Extensions, subagents and Chrome require Pi.",
+                                "两核共用对话、模型设置、自定义指令、已选技能和 /workspace 文件。内部日志和运行状态独立；扩展、子代理和 Chrome 由 Pi 提供。"))
+            }
+            Section(model.text("FreeHand · Applies to the next message", "FreeHand · 下次发送生效")) {
+                limit("maxTurns", model.text("Max iterations per message", "每次发送的循环上限"))
+                limit("bashTimeoutSeconds", model.text("Default command timeout (seconds)", "命令默认超时（秒）"))
+                limit("toolOutputMaxChars", model.text("Tool output limit (characters)", "单次工具输出上限（字符）"))
+                Toggle(model.text("Prompt for progress updates", "提醒模型汇报进度"), isOn: Binding(
+                    get: { model.bool(options, "progressUpdates", fallback: true) },
+                    set: { model.patch(["freeHandOptions": ["progressUpdates": $0]]) }
+                ))
+                Button(model.text("Reset FreeHand options", "恢复 FreeHand 默认参数")) {
+                    model.patch(["freeHandOptions": ["reset": true]])
+                }
+            }
+        }
+        .navigationTitle(model.text("Engines & workspace", "双核与工作区"))
+        .sheet(isPresented: $showsFiles) { AlpineFileManagerView(host: AetherRuntimeHost.shared, initialPath: "/workspace") }
+        .fullScreenCover(isPresented: $showsTerminal) { NativeAlpineTerminalScreen() }
+    }
+
+    private func limit(_ key: String, _ title: String) -> some View {
+        let choices = model.snapshot["freeHandChoices"] as? [String: [Int]] ?? [:]
+        return Picker(title, selection: Binding(
+            get: { model.int(options, key) },
+            set: { model.patch(["freeHandOptions": [key: $0]]) }
+        )) {
+            ForEach(choices[key] ?? [], id: \.self) { number in Text(String(number)).tag(number) }
         }
     }
 }

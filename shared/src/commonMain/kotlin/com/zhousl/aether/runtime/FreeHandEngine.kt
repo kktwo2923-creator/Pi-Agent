@@ -1,5 +1,6 @@
 package com.zhousl.aether.runtime
 
+import com.zhousl.aether.data.FreeHandOptions
 import com.zhousl.aether.shared.resources.Res
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
@@ -20,15 +21,17 @@ class FreeHandEngine(private val runtime: MultiplatformLocalRuntime) {
         model: String,
         messagesJson: String,
         instructions: String,
+        options: FreeHandOptions,
         infer: suspend (context: String, summary: Boolean) -> String,
         onTool: suspend (id: String, name: String, args: String, output: String?, error: Boolean) -> Unit,
         onPreparing: suspend () -> Unit,
-    ): String = runBundled(model, messagesJson, instructions, infer, onTool, onPreparing, ::loadCore)
+    ): String = runBundled(model, messagesJson, instructions, options, infer, onTool, onPreparing, ::loadCore)
 
     internal suspend fun runBundled(
         model: String,
         messagesJson: String,
         instructions: String,
+        options: FreeHandOptions,
         infer: suspend (String, Boolean) -> String,
         onTool: suspend (String, String, String, String?, Boolean) -> Unit,
         onPreparing: suspend () -> Unit,
@@ -49,6 +52,11 @@ class FreeHandEngine(private val runtime: MultiplatformLocalRuntime) {
             require(messages.lastOrNull()?.field("role") == "user") { "FreeHand: 没有可发送的消息。" }
             buildJsonObject {
                 put("model", model)
+                val safe = options.normalized()
+                put("max_turns", safe.maxTurns)
+                put("bash_timeout_s", safe.bashTimeoutSeconds)
+                put("tool_output_max_chars", safe.toolOutputMaxChars)
+                put("progress_updates", safe.progressUpdates)
                 put("prompt", core.prompt + "\n\n" + instructions)
                 put("messages", JsonArray(messages))
             }.line()
@@ -112,7 +120,13 @@ class FreeHandEngine(private val runtime: MultiplatformLocalRuntime) {
                         check(calls > 0 && frame.field("version") == "0.1.5") { "FreeHand: 内核版本或响应不匹配。" }
                         return@first true
                     }
-                    "error" -> error("FreeHand: ${frame.field("reason").take(100)}")
+                    "error" -> {
+                        val reason = frame.field("reason").take(100)
+                        if (reason == "stopped_max_turns") {
+                            error("FreeHand: 已达到本次循环上限（${options.normalized().maxTurns}），可继续发送或在双核与工作区中调整。")
+                        }
+                        error("FreeHand: $reason")
+                    }
                 }
                 false
             }

@@ -1,6 +1,7 @@
 package com.zhousl.aether.runtime
 
 import com.zhousl.aether.data.AppSettings
+import com.zhousl.aether.data.ChatEngine
 import com.zhousl.aether.data.LocalRuntimeId
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -17,6 +18,21 @@ class RuntimeRouterTest {
         termuxRuntime = termuxRuntime,
         alpineRuntime = alpineRuntime,
     )
+
+    @Test
+    fun freeHandWorkspaceStaysInAlpineWithoutChangingPiOrExplicitRuntime() {
+        val pi = AppSettings(
+            defaultRuntimeId = LocalRuntimeId.Termux,
+            enabledRuntimeIds = setOf(LocalRuntimeId.Termux, LocalRuntimeId.Alpine),
+        )
+        val freeHand = pi.copy(chatEngine = ChatEngine.FreeHand)
+        assertSame(alpineRuntime, router.runtimeFor(freeHand, null))
+        assertSame(alpineRuntime, router.runtimeFor(freeHand, "default"))
+        assertEquals("/workspace", router.runtimeWorkspaceDirectory(freeHand, "termux-home"))
+        assertSame(termuxRuntime, router.runtimeFor(freeHand, "termux"))
+        assertSame(termuxRuntime, router.runtimeFor(pi, null))
+        assertEquals("termux-home", router.runtimeWorkspaceDirectory(pi, "termux-home"))
+    }
 
     @Test
     fun defaultRuntimeUsesConfiguredDefault() {
