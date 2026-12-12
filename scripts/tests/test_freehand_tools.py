@@ -77,6 +77,16 @@ class FreeHandToolsTest(unittest.TestCase):
             self.assertEqual(result['content'][0]['text'], event['output'])
         return events
 
+    def test_stable_prompt_preserves_private_transcript_access(self):
+        prompt = self.context['systemPrompt']
+        self.assertIn('$FREEHAND_SESSION/transcript.json', prompt)
+        self.assertNotIn('az-freehand-', prompt)
+        self.assertNotIn(str(self.cwd.parent), prompt)
+        check, = self.call(('bash', dict(command='test -s "$FREEHAND_SESSION/transcript.json" && printf ready',
+                                          description='Verify isolated transcript')))
+        self.assertTrue(check['ok'])
+        self.assertIn('ready', check['output'])
+
     def test_bundled_loop_mixed_calls(self):
         tools = self.context['tools']
         self.assertEqual({t['name'] for t in tools}, {'bash', 'read', 'write', 'edit', 'ls', 'find', 'grep'})

@@ -191,22 +191,24 @@ export function discoverAetherExtensionPaths(
   return [...new Set(discovered.map((entry) => path.resolve(entry)))];
 }
 
-function createPackageManager(cwd: string): DefaultPackageManager {
-  const settingsManager = SettingsManager.create(cwd, PI_AGENT_DIRECTORY, {
-    projectTrusted: false,
-  });
-  return new DefaultPackageManager({
-    cwd,
-    agentDir: PI_AGENT_DIRECTORY,
-    settingsManager,
-  });
-}
-
 export async function discoverPackageExtensionPaths(
   cwd: string,
   disabledPackageSources: Set<string> = new Set(),
 ): Promise<string[]> {
-  const resolved = await createPackageManager(cwd).resolve();
+  const settingsManager = SettingsManager.create(cwd, PI_AGENT_DIRECTORY, {
+    projectTrusted: false,
+  });
+  // Pi 1.9 resolve() also recursively walks unrelated skills, prompts and
+  // themes. With project settings disabled, these are the only possible
+  // extension sources. Recheck them on every turn, including new installs.
+  const settings = settingsManager.getGlobalSettings();
+  if (!settings.packages?.length && !settings.extensions?.length &&
+      !fs.existsSync(path.join(PI_AGENT_DIRECTORY, "extensions"))) return [];
+  const resolved = await new DefaultPackageManager({
+    cwd,
+    agentDir: PI_AGENT_DIRECTORY,
+    settingsManager,
+  }).resolve();
   return resolved.extensions
     .filter((entry) => entry.enabled)
     .filter((entry) => !disabledPackageSources.has(entry.metadata.source))

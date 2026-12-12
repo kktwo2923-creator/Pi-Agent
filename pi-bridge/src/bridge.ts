@@ -1,4 +1,5 @@
 import { AsyncLocalStorage } from "node:async_hooks";
+import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { flushCompileCache } from "node:module";
 import * as fs from "node:fs/promises";
@@ -8,6 +9,7 @@ import { createInterface } from "node:readline";
 import { stdin as input, stderr } from "node:process";
 import {
   clampThinkingLevel,
+  cleanupSessionResources,
   createModels,
   createProvider,
   hasApi,
@@ -204,6 +206,16 @@ interface PendingAetherHostCall {
   timeout: NodeJS.Timeout;
 }
 
+// The host sends expanded text, not a path. Let Pi diff the addendum
+// against the transcript, including on turns that reuse the resource loader.
+class NativeResourceLoader extends DefaultResourceLoader {
+  hostPrompt = "";
+
+  override getAppendSystemPrompt(): string[] {
+    return this.hostPrompt ? [this.hostPrompt] : [];
+  }
+}
+
 interface AgentSessionState {
   sessionId: string;
   configSignature: string;
@@ -221,7 +233,7 @@ interface AgentSessionState {
   compatibilityFallbackState: CompatibilityFallbackState;
   credentialStore?: BridgeCredentialStore;
   session: AgentSession;
-  resourceLoader: DefaultResourceLoader;
+  resourceLoader: NativeResourceLoader;
   settingsManager: SettingsManager;
   configuredExtensionPaths: string[];
   pendingReload: boolean;
@@ -1220,19 +1232,32 @@ function diagnosticProvider(provider: Provider): Provider {
   };
 }
 
-// Apply at the provider boundary so AgentSession turns, retries, compaction,
-// and one-shot requests all use the configured body field.
-function serviceTierProvider(provider: Provider, config: ModelConfig): Provider {
+// Pi truncates OpenAI routing keys at 64 characters but forwards the full
+// value as HTTP headers on Responses. Keep ordinary session IDs intact and
+// digest the *entire* ID when truncation or header encoding would lose it.
+function providerSessionId(model: Model<string>, id: string | undefined): string | undefined {
+  if (!id?.trim()) return undefined;
+  if (!["openai-completions", "openai-responses", "openai-codex-responses", "azure-openai-responses"].includes(model.api)) return id;
+  return /^[\x21-\x7e]{1,64}$/.test(id) ? id : createHash("sha256").update(id).digest("hex");
+}
+
+// Apply at the provider boundary for AgentSession turns, retries and one-shot
+// requests. Pi still owns cacheRetention (including "none" on compaction).
+function requestOptionsProvider(provider: Provider, config: ModelConfig): Provider {
   const serviceTier = config.service_tier;
-  if (!serviceTier) return provider;
   const wrap = (call: ProviderStreams["streamSimple"]): ProviderStreams["streamSimple"] =>
-    (model, context, options) => call(model, context, {
-      ...options,
-      onPayload: async (payload, requestModel) => {
-        const transformed = await options?.onPayload?.(payload, requestModel);
-        return { ...asObject(transformed ?? payload), service_tier: serviceTier };
-      },
-    });
+    (model, context, options) => {
+      const sessionId = providerSessionId(model, options?.sessionId);
+      const routed = sessionId === options?.sessionId ? options : { ...options, sessionId };
+      if (!serviceTier) return call(model, context, routed);
+      return call(model, context, {
+        ...routed,
+        onPayload: async (payload, requestModel) => {
+          const transformed = await options?.onPayload?.(payload, requestModel);
+          return { ...asObject(transformed ?? payload), service_tier: serviceTier };
+        },
+      });
+    };
   return {
     ...provider,
     stream: wrap(provider.stream.bind(provider)) as Provider["stream"],
@@ -1422,10 +1447,15 @@ function createAetherModel(config: ModelConfig): Model<string> {
     contextWindow: config.context_window ?? 128000,
     maxTokens: config.max_tokens ?? 16384,
     headers: config.custom_headers,
-    ...(config.supports_developer_role === undefined
-      ? {}
-      : { compat: { supportsDeveloperRole: config.supports_developer_role } }),
-  } as Model<string>;
+    compat: {
+      ...(config.supports_developer_role === undefined ? {} : { supportsDeveloperRole: config.supports_developer_role }),
+      // SDK auto-detection uses a case-sensitive substring (even in a proxy
+      // path) and assumes long retention is supported on unknown servers.
+      ...(normalizeBaseUrlForComparison(config.base_url) === "https://api.openai.com/v1"
+        ? { promptCacheKeyMode: "enabled" }
+        : { promptCacheKeyMode: "disabled", supportsLongCacheRetention: false }),
+    },
+  } as Model<"openai-completions">;
 }
 
 function buildModels(config: ModelConfig): {
@@ -1503,10 +1533,12 @@ function buildModels(config: ModelConfig): {
       defaultBaseUrl,
     )
       ? {
-          // Custom Responses endpoints must not inherit official prompt-cache capabilities.
+          // Preserve the SDK's existing per-session key on Responses gateways. Do not
+          // inherit OpenAI-only explicit caching or 24h retention on those endpoints.
           compat: {
             ...(modelTemplate.compat ?? {}),
             supportsExplicitPromptCacheMode: false,
+            supportsLongCacheRetention: false,
           },
         }
       : {};
@@ -1556,7 +1588,7 @@ function buildModels(config: ModelConfig): {
       config.thinking_level_map,
     );
     const servingProvider = diagnosticProvider(
-      serviceTierProvider(providerServingModel(provider, model), config),
+      requestOptionsProvider(providerServingModel(provider, model), config),
     );
     models.setProvider(servingProvider);
     return { models, model, provider: servingProvider, credentialStore, compatibilityFallbackState };
@@ -1569,7 +1601,7 @@ function buildModels(config: ModelConfig): {
   );
   bridgeDebug("build_models_path", { path: "custom", pi_api: config.pi_api });
   const headers = config.custom_headers ?? {};
-  const provider = diagnosticProvider(serviceTierProvider(createProvider({
+  const provider = diagnosticProvider(requestOptionsProvider(createProvider({
     id: config.pi_provider_id,
     name: config.pi_provider_id,
     baseUrl: config.base_url,
@@ -2094,11 +2126,17 @@ function thinkingLevelFor(payload: JsonObject): "off" | "minimal" | "low" | "med
 }
 
 function modelConfigSignature(config: ModelConfig): string {
-  return JSON.stringify(config);
+  // Unordered host maps may serialize differently after a settings round trip.
+  // Keep all values (including provider identity), arrays and tool order significant.
+  const signature = JSON.stringify(config, (_key, value) => {
+    if (!value || typeof value !== "object" || Array.isArray(value)) return value;
+    return Object.fromEntries(Object.keys(value).sort().map((key) => [key, value[key]]));
+  });
+  return createHash("sha256").update(signature).digest("hex");
 }
 
-function hostToolSignature(rawTools: unknown): string {
-  return JSON.stringify(normalizeHostToolDefinitions(rawTools));
+function hostToolSignature(tools: HostToolDefinition[]): string {
+  return JSON.stringify(tools);
 }
 
 function latestAssistantMessage(messages: AgentMessage[]): AssistantMessage | undefined {
@@ -2761,12 +2799,17 @@ const aetherChromeExtensionFactory: ExtensionFactory = (pi) => {
   });
 };
 
-function setActiveSessionTools(state: AgentSessionState): void {
+function setActiveSessionTools(state: AgentSessionState, refreshPrompt = true): void {
   const nativeNames = new Set(["read", "bash", "edit", "write", "grep", "find", "ls"]);
-  const nonNative = state.session.getActiveToolNames()
+  const active = state.session.getActiveToolNames();
+  const nonNative = active
     .filter((name) => !nativeNames.has(name))
     .filter((name) => name !== "browser" || state.chromeEnabled || state.platform === "ios");
-  state.session.setActiveToolsByName([...activeNativeToolNames(state.runtime), ...nonNative]);
+  const next = [...activeNativeToolNames(state.runtime), ...nonNative];
+  // setActiveToolsByName also rebuilds the base prompt, copying all skills.
+  if (refreshPrompt || next.length !== active.length || next.some((name, i) => name !== active[i])) {
+    state.session.setActiveToolsByName(next);
+  }
 }
 
 function emptyTurnUsage(): TurnUsageTotals {
@@ -2991,6 +3034,7 @@ async function createNativeAgentSession(
   payload: JsonObject,
   config: ModelConfig,
   history: AgentMessage[],
+  extensions?: Awaited<ReturnType<typeof resolveNativeExtensionSet>>,
 ): Promise<AgentSessionState> {
   const workspaceDirectory = asString(payload.workspace_directory, process.cwd()) || process.cwd();
   const termuxWorkspaceDirectory = asString(payload.termux_workspace_directory, workspaceDirectory) || workspaceDirectory;
@@ -3004,7 +3048,7 @@ async function createNativeAgentSession(
   // resolved set in the reuse key so installing/enabling a package cannot
   // leave an existing session with a stale tool list.
   const { extensionPaths: additionalExtensionPaths, signature: extensionSignature } =
-    await resolveNativeExtensionSet(
+    extensions ?? await resolveNativeExtensionSet(
       workspaceDirectory,
       configuredExtensionPaths,
       {
@@ -3012,15 +3056,16 @@ async function createNativeAgentSession(
         disabledPackageSources: stringArray(payload.disabled_package_sources),
       },
     );
-  const resourceLoader = new DefaultResourceLoader({
+  const resourceLoader = new NativeResourceLoader({
     cwd: workspaceDirectory,
     agentDir,
     settingsManager,
     additionalExtensionPaths,
     extensionFactories: platform === "android" ? [aetherChromeExtensionFactory] : [],
     additionalSkillPaths: stringArray(payload.skill_paths),
-    appendSystemPrompt: [asString(payload.system_prompt)].filter(Boolean),
+    appendSystemPrompt: [],
   });
+  resourceLoader.hostPrompt = asString(payload.system_prompt);
   await resourceLoader.reload({
     resolveProjectTrust: async () => asBoolean(payload.workspace_trusted, false),
   });
@@ -3177,6 +3222,8 @@ async function closeNativeAgentSession(sessionId: string): Promise<boolean> {
   }
   await state.session.abort().catch(() => undefined);
   state.session.dispose();
+  const routedId = providerSessionId(state.model, sessionId);
+  if (routedId && routedId !== sessionId) cleanupSessionResources(routedId);
   return true;
 }
 
@@ -3323,7 +3370,7 @@ async function prepareNativeAgentSession(
   const signature = hostToolSignature(allowedHostToolDefinitions(payload.host_tools, platform));
   const configuredExtensionPaths = stringArray(payload.extension_paths);
   const workspaceDirectory = asString(payload.workspace_directory, process.cwd()) || process.cwd();
-  const { signature: extensionSignature } = await resolveNativeExtensionSet(
+  const extensions = await resolveNativeExtensionSet(
     workspaceDirectory,
     configuredExtensionPaths,
     {
@@ -3333,21 +3380,31 @@ async function prepareNativeAgentSession(
   );
   const skillSignature = JSON.stringify(stringArray(payload.skill_paths).sort());
   const existing = agentSessions.get(sessionId);
-  const reusable = existing &&
+  const file = asString(payload.session_file).trim();
+  const directory = asString(payload.session_directory, path.join(os.homedir(), ".aether", "agent-sessions"));
+  const sameStorage = file
+    ? existing?.session.sessionFile === path.resolve(file)
+    : path.dirname(existing?.session.sessionFile ?? "") === path.resolve(directory);
+  const reusable = existing && sameStorage &&
     existing.observeComputer === (platform === "ios" && asBoolean(payload.observe_computer, false)) &&
     existing.configSignature === modelConfigSignature(config) &&
     existing.toolSignature === signature &&
-    existing.extensionSignature === extensionSignature &&
+    existing.extensionSignature === extensions.signature &&
     existing.skillSignature === skillSignature &&
     existing.workspaceDirectory === workspaceDirectory &&
+    existing.platform === platform &&
+    existing.settingsManager.isProjectTrusted() === asBoolean(payload.workspace_trusted, false) &&
     existing.runtime === runtimeForPayload(payload);
   if (existing && !reusable) await closeNativeAgentSession(sessionId);
   if (!reusable) {
-    return { state: await createNativeAgentSession(sessionId, payload, config, history), reused: false };
+    return { state: await createNativeAgentSession(sessionId, payload, config, history, extensions), reused: false };
   }
+  const hostPrompt = asString(payload.system_prompt, existing.resourceLoader.hostPrompt);
+  const promptChanged = existing.resourceLoader.hostPrompt !== hostPrompt;
+  existing.resourceLoader.hostPrompt = hostPrompt;
   existing.lastAccessedAt = Date.now();
   existing.chromeEnabled = platform === "android" && asBoolean(payload.chrome_enabled, false);
-  setActiveSessionTools(existing);
+  setActiveSessionTools(existing, promptChanged);
   return { state: existing, reused: true };
 }
 

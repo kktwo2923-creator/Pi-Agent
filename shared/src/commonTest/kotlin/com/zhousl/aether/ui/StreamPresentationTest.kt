@@ -125,6 +125,25 @@ class StreamPresentationTest {
         assertEquals("", cache.seed("turn/text", "hello"))
     }
 
+    @Test fun historyHitsOnlyExactTextParserOffsetAndConversationWithinBudget() {
+        var calls = 0
+        val parser = { s: String, offset: Int -> calls++; listOf("$offset:$s") }
+        val history = StreamMarkdownHistory(maxEntries = 2, maxChars = 6)
+        repeat(5) { assertEquals(listOf("0:Aa"), history.parse("Aa", 0, parser)) }
+        assertEquals(1, calls)
+        // Same String hash on JVM, different source.
+        assertEquals(listOf("0:BB"), history.parse("BB", 0, parser))
+        assertEquals(listOf("1:Aa"), history.parse("Aa", 1, parser))
+        history.parse("Aa", 0, parser)
+        assertEquals(4, calls)
+        assertEquals(listOf(2), history.parse("Aa", 0) { text, _ -> listOf(text.length) })
+        StreamMarkdownHistory().parse("Aa", 0, parser)
+        history.parse("12345", 0, parser)
+        history.parse("Aa", 0, parser)
+        repeat(2) { history.parse("1234567", 0, parser) }
+        assertEquals(9, calls)
+    }
+
     @Test fun blockSplitExcludesFencesMathAndUnfinishedLines() {
         val head = "a\n\n"
         for (marker in listOf("```kt", "~~~", "$$", "\\[")) {

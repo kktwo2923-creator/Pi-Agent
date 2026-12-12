@@ -179,8 +179,27 @@ private fun RuntimeProcess.frames() = flow {
     }
 }
 
+// One immutable packaged core per process. Never cache a turn, user prompt, history or credentials.
+internal class BundledCoreCache {
+    private val mutex = kotlinx.coroutines.sync.Mutex()
+    private var loaded: FreeHandEngine.Core? = null
+
+    suspend fun get(read: suspend () -> FreeHandEngine.Core): FreeHandEngine.Core {
+        mutex.lock()
+        try {
+            return loaded ?: read().also { loaded = it }
+        } finally {
+            mutex.unlock()
+        }
+    }
+}
+
+private val bundledCoreCache = BundledCoreCache()
+
+private suspend fun loadCore(): FreeHandEngine.Core = bundledCoreCache.get(::readBundledCore)
+
 @OptIn(ExperimentalResourceApi::class)
-private suspend fun loadCore(): FreeHandEngine.Core {
+private suspend fun readBundledCore(): FreeHandEngine.Core {
     suspend fun read(name: String) = Res.readBytes("files/freehand/$name").decodeToString()
     val paths = listOf("bridge.py", "workspace_tools.py", "runtime/agent.py", "runtime/auth.py", "runtime/calltrace.py",
         "runtime/compaction.py", "runtime/progress.py", "runtime/providers.py", "runtime/shellenv.py")

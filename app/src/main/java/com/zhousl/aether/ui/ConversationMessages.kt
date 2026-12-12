@@ -991,7 +991,7 @@ fun ConversationAssistantGroupBubble(
     onDelete: () -> Unit,
     sessionTotalTokens: Long? = null,
 ) {
-    val messages = mergeAdjacentWorkMessages(rawMessages)
+    val messages = remember(rawMessages) { mergeAdjacentWorkMessages(rawMessages) }
     if (messages.isEmpty()) return
     val groupUsageStatistics = messages.lastOrNull { it.usageStatistics != null }?.usageStatistics
     val thoughtDurationMillis = messages.lastOrNull()?.thoughtDurationMillis

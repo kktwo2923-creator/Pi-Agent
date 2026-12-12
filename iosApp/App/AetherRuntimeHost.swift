@@ -1752,12 +1752,14 @@ private final class AetherBackgroundExecutionCoordinator {
     static let shared = AetherBackgroundExecutionCoordinator()
 
     private struct Lease {
-        let name: String
+        let startedAt = Date()
         let onExpired: () -> Void
-        var detail: String
+        var phase: AgentRunAttributes.Phase = .starting
     }
 
+    private let liveActivity = AgentLiveActivity()
     private var leases: [String: Lease] = [:]
+    private var briefToken: UUID?
     private var briefTaskIdentifier: UIBackgroundTaskIdentifier = .invalid
     private var continuedTask: AnyObject?
     private var continuedTaskIdentifier: String?
@@ -1774,6 +1776,7 @@ private final class AetherBackgroundExecutionCoordinator {
 
     func register() {
         onMainSync {
+            liveActivity.register()
             guard #available(iOS 26.0, *) else { return }
             if UIApplication.shared.backgroundRefreshStatus != .available {
                 NSLog("Aether background refresh is unavailable (status: %ld)",
@@ -1785,12 +1788,15 @@ private final class AetherBackgroundExecutionCoordinator {
     func begin(name: String, onExpired: @escaping () -> Void) -> String {
         onMainSync {
             let identifier = UUID().uuidString
-            leases[identifier] = Lease(name: name, onExpired: onExpired, detail: "Starting")
+            leases[identifier] = Lease(onExpired: onExpired)
             pendingCompletionSuccess = nil
-            ensureBriefBackgroundTask(name: name)
-            if #available(iOS 26.0, *) {
-                ensureContinuedProcessingTask(name: name)
+            if continuedTask == nil {
+                ensureBriefBackgroundTask(name: name)
+                if #available(iOS 26.0, *) {
+                    ensureContinuedProcessingTask()
+                }
             }
+            publishStatus(force: true)
             return identifier
         }
     }
@@ -1798,16 +1804,25 @@ private final class AetherBackgroundExecutionCoordinator {
     func update(identifier: String, detail: String) {
         onMain {
             guard var lease = self.leases[identifier] else { return }
-            lease.detail = detail
+            lease.phase = AgentRunAttributes.Phase(detail: detail)
             self.leases[identifier] = lease
-            guard #available(iOS 26.0, *),
-                  let task = self.continuedTask as? BGContinuedProcessingTask else { return }
-            let now = Date()
-            self.advanceProgress(task, now: now)
-            guard now.timeIntervalSince(self.lastProgressUpdate) >= 1 else { return }
-            self.lastProgressUpdate = now
-            task.updateTitle(lease.name, subtitle: detail)
+            self.publishStatus()
         }
+    }
+
+    private func publishStatus(force: Bool = false) {
+        guard let state = AgentRunAttributes.ContentState(
+            runs: leases.values.map { ($0.startedAt, $0.phase) },
+            queued: continuedTaskSubmitted && briefTaskIdentifier == .invalid
+        ) else { return }
+        liveActivity.publish(state, force: force)
+        guard #available(iOS 26.0, *),
+              let task = continuedTask as? BGContinuedProcessingTask else { return }
+        let now = Date()
+        advanceProgress(task, now: now)
+        guard force || now.timeIntervalSince(lastProgressUpdate) >= 1 else { return }
+        lastProgressUpdate = now
+        task.updateTitle("2Agent", subtitle: state.summary)
     }
 
     func end(identifier: String, success: Bool) {
@@ -1815,19 +1830,26 @@ private final class AetherBackgroundExecutionCoordinator {
             guard self.leases.removeValue(forKey: identifier) != nil else { return }
             if self.leases.isEmpty {
                 self.finishAll(success: success)
+            } else {
+                self.publishStatus(force: true)
             }
         }
     }
 
     private func ensureBriefBackgroundTask(name: String) {
         guard briefTaskIdentifier == .invalid else { return }
+        let token = UUID()
+        briefToken = token
         briefTaskIdentifier = UIApplication.shared.beginBackgroundTask(withName: name) { [weak self] in
-            self?.onMain { self?.briefBackgroundTaskExpired() }
+            self?.onMain {
+                guard let self, self.briefToken == token else { return }
+                self.briefBackgroundTaskExpired()
+            }
         }
     }
 
     @available(iOS 26.0, *)
-    private func ensureContinuedProcessingTask(name: String) {
+    private func ensureContinuedProcessingTask() {
         let scheduler = BGTaskScheduler.shared
         guard continuedTask == nil, !continuedTaskSubmitted else { return }
         let identifier = "\(taskIdentifierPrefix).\(UUID().uuidString.lowercased())"
@@ -1849,8 +1871,8 @@ private final class AetherBackgroundExecutionCoordinator {
         NSLog("Aether continued-processing task handler registered for %@", identifier)
         let request = BGContinuedProcessingTaskRequest(
             identifier: identifier,
-            title: name,
-            subtitle: "Running in background"
+            title: "2Agent",
+            subtitle: AgentRunAttributes.Phase.starting.title
         )
         // Agent turns are user initiated. Queueing lets iOS start the continued
         // task as soon as conditions allow instead of rejecting it under load.
@@ -1878,6 +1900,7 @@ private final class AetherBackgroundExecutionCoordinator {
         continuedTaskSubmitted = false
         if let success = pendingCompletionSuccess {
             pendingCompletionSuccess = nil
+            continuedTaskIdentifier = nil
             task.progress.totalUnitCount = 1
             task.progress.completedUnitCount = success ? 1 : 0
             task.setTaskCompleted(success: success)
@@ -1895,11 +1918,15 @@ private final class AetherBackgroundExecutionCoordinator {
         lastProgressAdvance = Date()
         task.progress.totalUnitCount = 10_000
         task.progress.completedUnitCount = progressActivityCount
-        task.expirationHandler = { [weak self] in
-            self?.onMain { self?.expireAll() }
+        task.expirationHandler = { [weak self, weak task] in
+            self?.onMain {
+                guard let self, let task, self.continuedTask === task else { return }
+                self.expireAll()
+            }
         }
         startProgressHeartbeat()
         endBriefBackgroundTask()
+        publishStatus(force: true)
     }
 
     @available(iOS 26.0, *)
@@ -1940,6 +1967,7 @@ private final class AetherBackgroundExecutionCoordinator {
             // The continued-processing request owns the work now. Ending this bridge
             // may suspend the app briefly, but the scheduler will resume it to attach.
             endBriefBackgroundTask()
+            publishStatus(force: true)
             return
         }
         expireAll()
@@ -1948,11 +1976,13 @@ private final class AetherBackgroundExecutionCoordinator {
     private func expireAll() {
         let callbacks = leases.values.map(\.onExpired)
         leases.removeAll()
-        callbacks.forEach { $0() }
+        // A listener may synchronously begin a replacement turn.
         finishAll(success: false)
+        callbacks.forEach { $0() }
     }
 
     private func finishAll(success: Bool) {
+        liveActivity.end()
         if #available(iOS 26.0, *), let task = continuedTask as? BGContinuedProcessingTask {
             task.expirationHandler = nil
             if success {
@@ -1977,6 +2007,7 @@ private final class AetherBackgroundExecutionCoordinator {
     }
 
     private func endBriefBackgroundTask() {
+        briefToken = nil
         guard briefTaskIdentifier != .invalid else { return }
         let identifier = briefTaskIdentifier
         briefTaskIdentifier = .invalid

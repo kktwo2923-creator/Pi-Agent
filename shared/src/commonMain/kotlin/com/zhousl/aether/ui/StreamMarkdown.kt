@@ -27,6 +27,36 @@ internal fun sealedStreamEnd(text: String, from: Int): Int {
     return through
 }
 
+/** UI-only, scoped to a single mounted conversation. No rendered views, colors or click handlers. */
+internal class StreamMarkdownHistory(
+    private val maxEntries: Int = 32,
+    private val maxChars: Int = 96 * 1024,
+) {
+    private data class Key(val text: String, val offset: Int, val parser: Any)
+    private val entries = linkedMapOf<Key, List<*>>()
+    private var chars = 0
+
+    fun <T> parse(text: String, offset: Int, parser: (String, Int) -> List<T>): List<T> {
+        if (text.isEmpty() || text.length > maxChars || maxEntries <= 0) return parser(text, offset)
+        val key = Key(text, offset, parser)
+        entries.remove(key)?.let { hit ->
+            entries[key] = hit
+            // The parser itself is part of the key; only its own output can be returned.
+            @Suppress("UNCHECKED_CAST")
+            return hit as List<T>
+        }
+        val blocks = parser(text, offset)
+        while (entries.size >= maxEntries || chars + text.length > maxChars) {
+            val oldest = entries.keys.first()
+            entries.remove(oldest)
+            chars -= oldest.text.length
+        }
+        entries[key] = blocks
+        chars += text.length
+        return blocks
+    }
+}
+
 /** Immutable parse checkpoints: cancelled background work cannot change the current prefix. */
 class StreamMarkdown<T> private constructor(
     val source: String,

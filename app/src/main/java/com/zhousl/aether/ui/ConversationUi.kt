@@ -394,21 +394,19 @@ fun ConversationScreen(
     val timelineTargets = remember(conversationItems) {
         buildConversationTimelineTargets(conversationItems)
     }
+    val timelineEntries = remember(timelineTargets) { timelineTargets.map(ConversationTimelineTarget::entry) }
     val currentTimelineIndex by remember(listState, timelineTargets) {
         derivedStateOf {
-            if (timelineTargets.isEmpty()) {
-                0
-            } else {
-                val layout = listState.layoutInfo
-                val firstVisibleIndex = layout.visibleItemsInfo.firstOrNull()?.index ?: 0
-                val probe = layout.viewportStartOffset +
-                    (layout.viewportEndOffset - layout.viewportStartOffset) * 0.28f
-                timelineTargets.indexOfLast { target ->
-                    target.listItemIndex < firstVisibleIndex ||
-                        layout.visibleItemsInfo.firstOrNull { it.index == target.listItemIndex }
-                            ?.let { it.offset <= probe } == true
-                }.coerceAtLeast(0)
-            }
+            if (timelineTargets.size < 2) return@derivedStateOf 0
+            val layout = listState.layoutInfo
+            val visible = layout.visibleItemsInfo
+            val probe = layout.viewportStartOffset +
+                (layout.viewportEndOffset - layout.viewportStartOffset) * 0.28f
+            // Normal (non-reversed) LazyColumn: all rows up to this probe have passed it.
+            val through = visible.lastOrNull { it.offset <= probe }?.index
+                ?: ((visible.firstOrNull()?.index ?: 0) - 1)
+            val hit = timelineTargets.binarySearchBy(through) { it.listItemIndex }
+            if (hit >= 0) hit else (-hit - 2).coerceAtLeast(0)
         }
     }
     val compactSuggestion = remember(messages) { compactCommandSuggestion(messages) }
@@ -723,7 +721,7 @@ fun ConversationScreen(
             )
 
             ConversationTimeline(
-                entries = timelineTargets.map(ConversationTimelineTarget::entry),
+                entries = timelineEntries,
                 currentIndex = currentTimelineIndex,
                 modifier = Modifier
                     .fillMaxSize()

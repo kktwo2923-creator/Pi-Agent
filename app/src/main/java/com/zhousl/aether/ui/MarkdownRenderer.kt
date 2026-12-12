@@ -526,7 +526,9 @@ private fun MarkdownCodeFence(
             .padding(horizontal = 14.dp, vertical = 12.dp)
     ) {
         Text(
-            text = plainMarkdownText(code.text, code.sourceOffset, fadeSpan),
+            text = remember(code, fadeSpan, AetherOnSurface) {
+                plainMarkdownText(code.text, code.sourceOffset, fadeSpan)
+            },
             style = MaterialTheme.typography.bodyMedium.copy(fontFamily = FontFamily.Monospace),
             color = AetherOnSurface,
         )
@@ -1203,11 +1205,7 @@ private fun MarkdownText(
     modifier: Modifier = Modifier,
     onLinkClick: (String) -> Unit,
 ) {
-    val hasLinks = text.getStringAnnotations(
-        tag = LinkAnnotationTag,
-        start = 0,
-        end = text.length,
-    ).isNotEmpty()
+    val hasLinks = remember(text) { text.hasStringAnnotations(LinkAnnotationTag, 0, text.length) }
 
     RevealingMarkdownText(
         text = text,
@@ -1515,7 +1513,7 @@ private val horizontalRulePattern = Regex(
     "^(?:(?:\\*\\s*){3,}|(?:-\\s*){3,}|(?:_\\s*){3,})$"
 )
 private val markdownTableSeparatorPattern = Regex("^:?-{3,}:?$")
-private val autoLinkPattern = Regex("""^(https?://\S+|www\.\S+)""")
+private val autoLinkPattern = Regex("""https?://\S+|www\.\S+""")
 
 private fun setextHeadingLevel(
     lines: List<MarkdownLine>,
@@ -1861,14 +1859,16 @@ private fun StringBuilder.appendInlineHtml(
             }
         }
 
-        append(escapeHtml(text[index].toString()))
-        index++
+        val end = plainRunEnd(text, index)
+        append(escapeHtml(text.substring(index, end)))
+        index = end
     }
 }
 
 private fun containsRenderableMarkdownMath(
     text: String,
 ): Boolean {
+    if ('$' !in text && '\\' !in text) return false
     var index = 0
     while (index < text.length) {
         if (text.startsWith("`", index)) {
@@ -2105,21 +2105,38 @@ private fun AnnotatedString.Builder.appendInline(
             }
         }
 
-        appendSourceSegment(
-            text = text[index].toString(),
-            sourceOffset = sourceOffset + index,
-            fadeSpan = fadeSpan,
-        )
-        index++
+        val end = plainRunEnd(text, index)
+        appendSourceSegment(text.substring(index, end), sourceOffset + index, fadeSpan)
+        index = end
     }
+}
+
+// The first character already failed all token parsers. Keep contiguous source offsets in
+// one annotation, stopping before every possible opener (including URLs inside prose).
+private fun plainRunEnd(text: String, start: Int): Int {
+    var end = start + 1
+    while (end < text.length) {
+        when (text[end]) {
+            '*', '`', '[', '$', '\\' -> break
+            'h', 'w' -> if (startsAutoLink(text, end)) break
+        }
+        end++
+    }
+    return end
+}
+
+private fun startsAutoLink(text: String, offset: Int): Boolean = when (text[offset]) {
+    'h' -> text.startsWith("http://", offset) || text.startsWith("https://", offset)
+    'w' -> text.startsWith("www.", offset)
+    else -> false
 }
 
 private fun parseAutoLink(
     text: String,
     startIndex: Int,
 ): MarkdownAutoLinkMatch? {
-    val rawMatch = autoLinkPattern.find(text.substring(startIndex)) ?: return null
-    if (rawMatch.range.first != 0) return null
+    if (!startsAutoLink(text, startIndex)) return null
+    val rawMatch = autoLinkPattern.matchAt(text, startIndex) ?: return null
     val displayText = rawMatch.value.trimEnd('.', ',', ';', ':')
     if (displayText.isBlank()) return null
     val targetUrl = if (displayText.startsWith("www.", ignoreCase = true)) {
@@ -3000,15 +3017,11 @@ private fun AnnotatedString.Builder.appendSourceSegment(
     val localFadeStart = fadeStart - sourceOffset
     val localFadeEndExclusive = fadeEndExclusive - sourceOffset
 
-    if (localFadeStart > 0) {
-        append(text.substring(0, localFadeStart))
-    }
-
-    pushStyle(SpanStyle(color = AetherOnSurface.copy(alpha = fadeSpan.alpha)))
-    append(text.substring(localFadeStart, localFadeEndExclusive))
-    pop()
-
-    if (localFadeEndExclusive < text.length) {
-        append(text.substring(localFadeEndExclusive))
-    }
+    val start = length
+    appendStreamingSource(text, sourceOffset)
+    addStyle(
+        SpanStyle(color = AetherOnSurface.copy(alpha = fadeSpan.alpha)),
+        start + localFadeStart,
+        start + localFadeEndExclusive,
+    )
 }

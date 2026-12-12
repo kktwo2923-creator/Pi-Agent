@@ -3184,6 +3184,7 @@ private fun ReliabilityPage(
                     checked = keepTasksRunningInBackground,
                     onCheckedChange = onKeepTasksRunningInBackgroundChanged,
                 )
+                RunControlSettings(keepTasksRunningInBackground)
                 Spacer(Modifier.height(4.dp))
                 SettingsToggleRow(
                     title = stringResource(R.string.settings_notify_background_tasks_finish),

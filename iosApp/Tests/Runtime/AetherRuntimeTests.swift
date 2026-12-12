@@ -4,6 +4,37 @@ import AetherShared
 @testable import Aether
 
 final class AetherRuntimeTests: XCTestCase {
+    func testLiveActivityTracksOnlyActiveTurnsAndOldestStart() throws {
+        typealias State = AgentRunAttributes.ContentState
+        let first = Date(timeIntervalSince1970: 100)
+        let next = first.addingTimeInterval(8)
+        let both = try XCTUnwrap(State(runs: [(next, .writing), (first, .tool)], queued: false))
+        XCTAssertEqual(both.count, 2)
+        XCTAssertEqual(both.startedAt, first)
+        XCTAssertEqual(both.phase, .working)
+        let remaining = try XCTUnwrap(State(runs: [(next, .writing)], queued: false))
+        XCTAssertEqual(remaining.count, 1)
+        XCTAssertEqual(remaining.startedAt, next)
+        XCTAssertEqual(remaining.phase, .writing)
+        XCTAssertEqual(State(runs: [(next, .writing)], queued: true)?.phase, .queued)
+        XCTAssertNil(State(runs: [], queued: true))
+    }
+
+    func testLiveActivityNeverEncodesFreeformDetails() throws {
+        typealias Phase = AgentRunAttributes.Phase
+        XCTAssertEqual(Phase(detail: "Writing response"), .writing)
+        XCTAssertEqual(Phase(detail: "Reasoning"), .reasoning)
+        XCTAssertEqual(Phase(detail: "private text"), .working)
+        let tool = Phase(detail: "Running private-tool /private/path")
+        XCTAssertEqual(tool, .tool)
+        let state = try XCTUnwrap(AgentRunAttributes.ContentState(runs: [(Date(), tool)], queued: false))
+        let data = try JSONEncoder().encode(state)
+        let fields = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
+        XCTAssertEqual(Set(fields.keys), ["startedAt", "count", "phase"])
+        XCTAssertEqual(fields["phase"] as? String, "tool")
+        XCTAssertFalse(state.summary.contains("private"))
+    }
+
     func testProviderModelRefreshPreservesDisabledModelsAndRemovesStaleModels() {
         var draft = NativeProviderDraft(
             id: "test", providerId: "openai", name: "OpenAI", piProviderId: "openai",

@@ -22,17 +22,22 @@ fun <T> rememberStreamMarkdown(
     sourceOffset: Int = 0,
     parse: (String, Int) -> List<T>,
 ): List<T> {
-    if (!isLiveStreamPresentation()) return remember(text, sourceOffset) { parse(text, sourceOffset) }
+    if (!isLiveStreamPresentation()) {
+        val history = LocalStreamMarkdownHistory.current
+        return remember(history, text, sourceOffset, parse) {
+            history?.parse(text, sourceOffset, parse) ?: parse(text, sourceOffset)
+        }
+    }
     val latest by rememberUpdatedState(text)
-    var checkpoint by remember(sourceOffset) { mutableStateOf(StreamMarkdown<T>()) }
+    var checkpoint by remember(sourceOffset, parse) { mutableStateOf(StreamMarkdown<T>()) }
     if (text.length < 1_500) {
-        val parsed = remember(text, sourceOffset) { parse(text, sourceOffset) }
+        val parsed = remember(text, sourceOffset, parse) { parse(text, sourceOffset) }
         androidx.compose.runtime.SideEffect {
             if (checkpoint.source != text) checkpoint = StreamMarkdown.initial(text, parsed)
         }
         return parsed
     }
-    LaunchedEffect(sourceOffset) {
+    LaunchedEffect(sourceOffset, parse) {
         snapshotFlow { latest }.conflate().collect { candidate ->
             val previous = checkpoint
             val next = withContext(Dispatchers.Default) {

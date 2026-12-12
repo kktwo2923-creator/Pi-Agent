@@ -71,6 +71,32 @@ class MarkdownRendererTest {
         assertFalse(rendered.text.any { it in "\u2066\u2067\u2068\u2069" })
     }
 
+    @Test fun longProseKeepsOneSourceRunAndAbsoluteOffsets() {
+        val prose = "长文本hello".repeat(1_500)
+        val rendered = inlineMarkdown(prose, 53, null)
+        assertEquals(prose, rendered.text)
+        val run = rendered.getStringAnnotations("aether-markdown-source", 0, rendered.length).single()
+        assertEquals("53", run.item)
+        assertEquals(0, run.start)
+        assertEquals(prose.length, run.end)
+    }
+
+    @Test fun proseRunsPreserveMixedLinksEmojiFormattingAndPartialFade() {
+        val rendered = inlineMarkdown(
+            "👋Hello **hi**[Go](/a(b).txt)中文https://a.cn. www.test, `www.skip`",
+            21, MarkdownFadeSpan(23..25, 0.4f),
+        )
+        assertEquals("👋Hello hiGo中文https://a.cn. www.test, www.skip", rendered.text)
+        for ((label, url) in listOf("Go" to "/a(b).txt", "https://a.cn" to "https://a.cn", "www.test" to "https://www.test")) {
+            val start = rendered.text.indexOf(label)
+            val link = rendered.getStringAnnotations("url", start, start).single()
+            assertEquals(url, link.item)
+            assertEquals(start + label.length, link.end)
+        }
+        assertEquals(3, rendered.getStringAnnotations("url", 0, rendered.length).size)
+        assertTrue(rendered.spanStyles.any { it.start == 2 && it.end == 5 && it.item.color.alpha == 0.4f })
+    }
+
     @Test(timeout = 1_000L)
     fun parseMarkdownTreatsIncompleteTableLineAsParagraph() {
         val blocks = parseMarkdownBlocks("| Effort | Share |")

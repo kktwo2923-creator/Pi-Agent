@@ -28,6 +28,7 @@ targets:
     deploymentTarget: "17.0"
     sources:
       - path: App
+      - path: LiveActivity/AgentRunAttributes.swift
       - path: Runtime
       - path: ../third_party/ish-arm64/tools/fakefs.c
         group: iSH Runtime
@@ -70,6 +71,7 @@ targets:
       properties:
         BGTaskSchedulerPermittedIdentifiers:
           - $(PRODUCT_BUNDLE_IDENTIFIER).agent.*
+        NSSupportsLiveActivities: true
         UIBackgroundModes:
           - processing
         CADisableMinimumFrameDurationOnPhone: true
@@ -97,6 +99,8 @@ targets:
           UIImageName: AgentLaunch
     dependencies:
       - target: AetherFileProvider
+      - target: AetherLiveActivity
+        embed: true
       - target: libarchive/libarchive
       - package: Runestone
       - package: PostHog
@@ -161,6 +165,31 @@ targets:
         OTHER_LDFLAGS: ""
     dependencies:
       - sdk: libsqlite3.tbd
+  AetherLiveActivity:
+    type: app-extension
+    platform: iOS
+    deploymentTarget: "17.0"
+    sources:
+      - path: LiveActivity
+    info:
+      path: LiveActivity/Info.plist
+      properties:
+        CFBundleDisplayName: 2Agent
+        CFBundleName: 2Agent Live Activity
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: top.ktwo.twoagent.liveactivity
+        PRODUCT_NAME: AetherLiveActivity
+        PRODUCT_MODULE_NAME: AetherLiveActivity
+        CODE_SIGN_STYLE: Automatic
+        APPLICATION_EXTENSION_API_ONLY: YES
+        SKIP_INSTALL: YES
+        SWIFT_OBJC_BRIDGING_HEADER: ""
+        OTHER_LDFLAGS: ""
   AetherRuntimeTests:
     type: bundle.unit-test
     platform: iOS
@@ -218,6 +247,7 @@ schemes:
       targets:
         Aether: all
         AetherFileProvider: all
+        AetherLiveActivity: all
     run:
       config: Debug
     test:

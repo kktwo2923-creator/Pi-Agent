@@ -68,14 +68,15 @@ internal fun completedReconnectStatus(status: String): String {
 
 internal fun completePendingReconnectBlocks(
     blocks: List<AssistantResponseBlock>,
-): List<AssistantResponseBlock> = blocks.map { block ->
-    if (block is AssistantResponseBlock.Status &&
-        block.text.startsWith("Reconnecting", ignoreCase = true)
-    ) {
-        block.copy(text = completedReconnectStatus(block.text))
-    } else {
-        block
+): List<AssistantResponseBlock> {
+    var updated: MutableList<AssistantResponseBlock>? = null
+    blocks.forEachIndexed { index, block ->
+        if (block is AssistantResponseBlock.Status && block.text.startsWith("Reconnecting", ignoreCase = true)) {
+            val result = updated ?: blocks.toMutableList().also { updated = it }
+            result[index] = block.copy(text = completedReconnectStatus(block.text))
+        }
     }
+    return updated ?: blocks
 }
 
 enum class SessionFollowUpMode {
@@ -778,7 +779,7 @@ class SessionExecutionManager(
                             pendingStatusDetail = "",
                             pendingAssistantText = pendingTrailingAssistantText(pendingResponseBlocks),
                             pendingResponseBlocks = pendingResponseBlocks,
-                            phoneUseCommentary = pendingResponseBlocks.filterIsInstance<AssistantResponseBlock.Text>().lastOrNull(),
+                            phoneUseCommentary = pendingResponseBlocks.lastOrNull() as? AssistantResponseBlock.Text,
                         )
                     }
                 },

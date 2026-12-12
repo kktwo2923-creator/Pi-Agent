@@ -205,6 +205,7 @@ class AetherAppRuntime(
         ),
     )
     val appForegroundTracker = AppForegroundTracker()
+    internal val runControls by lazy { RunControls(application) }
     val notificationController = AetherNotificationController(application)
     val scheduledTaskScheduler = ScheduledTaskScheduler(
         context = application,

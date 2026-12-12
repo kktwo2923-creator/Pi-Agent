@@ -6,6 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
 import { afterEach, test } from "node:test";
+import { zstdDecompressSync } from "node:zlib";
 import {
   createBashToolDefinition,
   createEditToolDefinition,
@@ -1109,9 +1110,15 @@ async function createOpenAIResponsesServer() {
     const chunks = [];
     request.on("data", (chunk) => chunks.push(chunk));
     request.on("end", () => {
-      const body = JSON.parse(Buffer.concat(chunks).toString("utf8"));
-      requests.push({ url: request.url, body });
+      const bytes = Buffer.concat(chunks);
+      const body = JSON.parse((request.headers["content-encoding"] === "zstd"
+        ? zstdDecompressSync(bytes) : bytes).toString("utf8"));
+      requests.push({ url: request.url, body, session: request.headers["session-id"] });
       responseCount += 1;
+      if (request.url.endsWith("/chat/completions")) {
+        writeSuccessfulChatCompletion(response, `answer-${responseCount}`, body.model);
+        return;
+      }
       response.writeHead(200, { "content-type": "text/event-stream" });
       for (const event of openAIResponseEvents(responseCount)) {
         response.write(`data: ${JSON.stringify(event)}\n\n`);
@@ -2807,8 +2814,11 @@ test("omits explicit cache mode for custom OpenAI Responses endpoints", async (t
 
   assert.ok(compacted.compaction);
   assert.equal(api.requests.length, RESPONSES_TEST_TURN_COUNT + 1);
-  for (const request of api.requests) {
+  for (const [index, request] of api.requests.entries()) {
     assert.equal(request.url, "/v1/responses");
+    if (index < RESPONSES_TEST_TURN_COUNT) assert.equal(request.body.prompt_cache_key, sessionId);
+    else assert.equal("prompt_cache_key" in request.body, false);
+    assert.equal("prompt_cache_retention" in request.body, false);
     assert.equal(
       Object.prototype.hasOwnProperty.call(request.body, "prompt_cache_options"),
       false,
@@ -2851,13 +2861,142 @@ test("preserves explicit cache mode for the official OpenAI Responses endpoint",
   for (const request of api.requests) {
     assert.equal(request.url, "/v1/responses");
   }
+  const first = api.requests[0].body;
+  assert.equal("prompt_cache_key" in api.requests.at(-1).body, false);
   for (const request of api.requests.slice(0, -1)) {
+    assert.equal(request.session, sessionId);
+    assert.equal(request.body.prompt_cache_key, sessionId);
+    assert.deepEqual(request.body.input.slice(0, first.input.length), first.input);
+    assert.deepEqual(request.body.tools, first.tools);
     assert.equal(
       Object.prototype.hasOwnProperty.call(request.body, "prompt_cache_options"),
       false,
     );
   }
   assert.deepEqual(api.requests.at(-1).body.prompt_cache_options, { mode: "explicit" });
+});
+
+test("routes FreeHand and native OpenAI calls without losing session suffixes or changing dynamic prompts", async (t) => {
+  const home = await mkdtemp(join(tmpdir(), "aether-cache-routing-"));
+  const api = await createOpenAIResponsesServer();
+  const client = new BridgeClient({ HOME: home, USERPROFILE: home, ...openAIFetchRedirectEnvironment(api.baseUrl) });
+  t.after(async () => {
+    await client.close();
+    await api.close();
+    await rm(home, { recursive: true, force: true });
+  });
+  const official = "https://API.OPENAI.COM:443/v1/";
+  const config = openAIResponsesModelConfig(official);
+  const first = "a".repeat(64) + "1";
+  const second = "a".repeat(64) + "2";
+  const complete = async (id, model = config, stream = false) => {
+    const n = api.requests.length + 1;
+    const result = await client.request(`once-${n}`, "complete_once", {
+      model_config: model, session_id: id, stream,
+      structured_context: {
+        systemPrompt: "fixed instructions", tools: [hostTool("bash")],
+        messages: [{ ...userMessage("first"), timestamp: n }, userMessage(`step ${n}`)],
+      },
+    });
+    assert.equal(result.assistant_text, `answer-${n}`, result.error_message);
+    return api.requests.at(-1).body;
+  };
+  const one = await complete(first, config, true);
+  const two = await complete(first);
+  assert.equal(one.prompt_cache_key.length, 64);
+  assert.equal(one.prompt_cache_key, two.prompt_cache_key);
+  assert.equal(api.requests[0].session, one.prompt_cache_key);
+  assert.deepEqual(one.input.slice(0, -1), two.input.slice(0, -1));
+  assert.deepEqual(one.tools, two.tools);
+  assert.equal(one.store, false);
+  assert.notEqual((await complete(second)).prompt_cache_key, one.prompt_cache_key);
+  assert.equal("prompt_cache_key" in await complete(""), false);
+  const chat = { ...config, provider_type: "custom", pi_provider_id: "custom-chat", pi_api: "openai-completions" };
+  assert.equal((await complete("chat", chat)).prompt_cache_key, "chat");
+  const proxy = await complete("chat", { ...chat, base_url: `${api.baseUrl}/api.openai.com` });
+  assert.equal("prompt_cache_key" in proxy, false);
+  assert.equal("prompt_cache_retention" in proxy, false);
+  for (const prompt of ["old time", "new time"]) {
+    const turn = await client.request(prompt, "run_turn", {
+      ...turnPayload(first, [userMessage("now?")], config), system_prompt: prompt,
+      session_directory: home, workspace_directory: home,
+    });
+    assert.equal(turn.session_reused, prompt === "new time");
+    assert.equal(turn.session_id, first);
+    const body = api.requests.at(-1).body;
+    assert.equal(body.prompt_cache_key, one.prompt_cache_key);
+    assert.ok(JSON.stringify(body.input).includes(prompt));
+  }
+});
+
+test("reuses equivalent model maps without rescanning unrelated skill trees", async (t) => {
+  const home = await mkdtemp(join(tmpdir(), "aether-scan-"));
+  const skills = join(home, ".pi", "agent", "skills");
+  await mkdir(skills, { recursive: true });
+  const log = join(home, "scans");
+  const probe = `
+    import fs from 'node:fs';
+    import { syncBuiltinESMExports } from 'node:module';
+    const read = fs.readdirSync;
+    fs.readdirSync = (path, ...args) => {
+      if (path === process.env.TEST_SKILLS) fs.appendFileSync(process.env.TEST_SCAN_LOG, 'x');
+      return read(path, ...args);
+    };
+    syncBuiltinESMExports();
+  `;
+  const client = new BridgeClient({
+    HOME: home, USERPROFILE: home, TEST_SKILLS: skills, TEST_SCAN_LOG: log,
+    NODE_OPTIONS: `${process.env.NODE_OPTIONS ?? ""} --import=data:text/javascript,${encodeURIComponent(probe)}`.trim(),
+  });
+  t.after(async () => {
+    await client.close();
+    await rm(home, { recursive: true, force: true });
+  });
+  const run = (id, headers) => client.request(id, "run_turn", {
+    ...turnPayload("session-scan", [userMessage(id)], fauxConfig({ custom_headers: headers })),
+    workspace_directory: home,
+  });
+  await run("cold", { a: "1", b: "2" });
+  const cold = await readFile(log, "utf8");
+  assert.ok(cold.length > 0);
+  assert.equal((await run("warm", { b: "2", a: "1" })).session_reused, true);
+  assert.equal(await readFile(log, "utf8"), cold);
+  assert.equal((await run("changed", { b: "3", a: "1" })).session_reused, false);
+});
+
+test("keeps Codex SSE cache affinity and storage policy on structured calls", async (t) => {
+  const home = await mkdtemp(join(tmpdir(), "aether-codex-routing-"));
+  const api = await createOpenAIResponsesServer();
+  const client = new BridgeClient({
+    HOME: home, USERPROFILE: home,
+    NODE_OPTIONS: `${process.env.NODE_OPTIONS ?? ""} --no-experimental-websocket`.trim(),
+  });
+  t.after(async () => {
+    await client.close();
+    await api.close();
+    await rm(home, { recursive: true, force: true });
+  });
+  const claims = { "https://api.openai.com/auth": { chatgpt_account_id: "fixture" } };
+  const model = openAIResponsesModelConfig(api.baseUrl, {
+    provider_config_id: "mock-codex", pi_provider_id: "openai-codex", auth_method: "oauth",
+    oauth_credential: {
+      access: `fixture.${Buffer.from(JSON.stringify(claims)).toString("base64")}.fixture`,
+      refresh: "fixture", expires: Date.now() + 3600000,
+    },
+  });
+  for (const n of [1, 2]) {
+    const turn = await client.request(`codex-${n}`, "complete_once", {
+      model_config: model, session_id: "codex-session", stream: true,
+      structured_context: { systemPrompt: "fixed", messages: [userMessage(`turn ${n}`)] },
+    });
+    assert.equal(turn.assistant_text, `answer-${n}`, turn.error_message);
+    const { body, session } = api.requests.at(-1);
+    assert.equal(session, "codex-session");
+    assert.equal(body.prompt_cache_key, session);
+    assert.equal(body.store, false);
+    assert.equal("prompt_cache_options" in body, false);
+    assert.equal("prompt_cache_retention" in body, false);
+  }
 });
 
 test("lists every built-in Pi provider and its model catalog", async () => {

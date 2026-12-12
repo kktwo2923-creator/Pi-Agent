@@ -80,10 +80,17 @@ private val LocalStreamPrefixes = compositionLocalOf<StreamPrefixCache?> { null 
 @Composable
 internal fun isLiveStreamPresentation(): Boolean = LocalStreamingReveal.current != null
 
+internal val LocalStreamMarkdownHistory = compositionLocalOf<StreamMarkdownHistory?> { null }
+
 @Composable
 fun StreamingRevealHost(conversationKey: String, content: @Composable () -> Unit) {
     val prefixes = remember(conversationKey) { StreamPrefixCache() }
-    CompositionLocalProvider(LocalStreamPrefixes provides prefixes, content = content)
+    val history = remember(conversationKey) { StreamMarkdownHistory() }
+    CompositionLocalProvider(
+        LocalStreamPrefixes provides prefixes,
+        LocalStreamMarkdownHistory provides history,
+        content = content,
+    )
 }
 
 @Composable
@@ -174,14 +181,24 @@ fun RevealingMarkdownText(
     onClick: ((Int) -> Unit)? = null,
 ) {
     val state = LocalStreamingReveal.current
+    if (state == null) {
+        if (onClick == null) BasicText(text, modifier = modifier, style = style)
+        else {
+            @Suppress("DEPRECATION")
+            ClickableText(text, modifier = modifier, style = style, onClick = onClick)
+        }
+        return
+    }
     var layout by remember { mutableStateOf<TextLayoutResult?>(null) }
     val paint = remember { Paint() }
-    val maskRanges = remember(text, state?.batches) {
-        val active = state?.batches.orEmpty()
-        if (active.isEmpty()) emptyList() else streamingMasks(text, active)
+    val maskRanges by remember(text, state) {
+        // A completed paragraph stays empty as the active batch moves down the document.
+        androidx.compose.runtime.derivedStateOf(androidx.compose.runtime.structuralEqualityPolicy()) {
+            streamingMasks(text, state.batches)
+        }
     }
     val maskCache = remember(text, maskRanges) { StreamingTextMaskCache() }
-    val revealModifier = if (state == null || maskRanges.isEmpty()) modifier else modifier.drawWithContent {
+    val revealModifier = if (maskRanges.isEmpty()) modifier else modifier.drawWithContent {
         val now = state.frameMillis
         if (maskRanges.none { it.first.alpha(now) < 1f }) {
             drawContent()
