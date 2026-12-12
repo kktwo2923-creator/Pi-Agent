@@ -2,7 +2,7 @@
 
 ## Android development
 
-Use JDK 17, Node 22.19+, npm, Python 3.11+, Android SDK 35 and 36, Build Tools 35.0.0 and NDK 27.2.12479018. Use the Gradle wrapper. Run from the repository root on a supported Linux host:
+Use JDK 21 for Robolectric API 36 (Android bytecode still targets JVM 17), Node 22.19+, npm, Python 3.11+, Android SDK 35 and 36, Build Tools 35.0.0 and NDK 27.2.12479018. Use the Gradle wrapper. Run from the repository root on a supported Linux host:
 
 ```sh
 python3 -B -m unittest discover -s scripts/tests -p 'test_*.py' -v

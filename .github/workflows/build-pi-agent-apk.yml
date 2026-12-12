@@ -34,7 +34,7 @@ jobs:
       - uses: actions/setup-java@v5
         with:
           distribution: temurin
-          java-version: '17'
+          java-version: '21' # Robolectric SDK 36; Android bytecode remains JVM 17
       - uses: actions/setup-node@v4
         with:
           node-version: '22.19.0'
