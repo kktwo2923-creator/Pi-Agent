@@ -122,6 +122,7 @@ class SettingsRepository(
         val storedWorkspaceMode = AgentWorkspaceMode.fromStorage(preferences[AGENT_WORKSPACE_MODE])
         val storedBaseUrl = preferences[BASE_URL] ?: defaults.baseUrl
         AppSettings(
+            chatEngine = ChatEngine.entries.firstOrNull { it.name == preferences[CHAT_ENGINE] } ?: ChatEngine.Pi,
             piProviderId = preferences[PI_PROVIDER_ID]
                 ?.takeIf(String::isNotBlank)
                 ?: inferLegacyPiProviderId(preferences[PROVIDER], storedBaseUrl),
@@ -543,6 +544,10 @@ class SettingsRepository(
         context.dataStore.edit { it[LANGUAGE] = language.storageValue }
     }
 
+    suspend fun updateChatEngine(engine: ChatEngine) {
+        context.dataStore.edit { it[CHAT_ENGINE] = engine.name }
+    }
+
     suspend fun updateThemeMode(themeMode: AppThemeMode) {
         context.dataStore.edit { it[THEME_MODE] = themeMode.storageValue }
     }
@@ -724,6 +729,7 @@ class SettingsRepository(
             booleanPreferencesKey("agent_mode_authorization_enabled")
         val AGENT_MODE_AUTHORIZATION_METHOD =
             stringPreferencesKey("agent_mode_authorization_method")
+        val CHAT_ENGINE = stringPreferencesKey("chat_engine")
         val LANGUAGE = stringPreferencesKey("language")
         val THEME_MODE = stringPreferencesKey("theme_mode")
         val DEFAULT_CHAT_MODEL_KEY = stringPreferencesKey("default_chat_model_key")

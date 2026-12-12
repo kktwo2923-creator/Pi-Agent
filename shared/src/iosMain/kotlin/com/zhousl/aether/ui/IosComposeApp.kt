@@ -204,6 +204,9 @@ import com.zhousl.aether.data.LocalRuntimeId
 import com.zhousl.aether.data.ProviderModelOption
 import com.zhousl.aether.data.AetherSettingsStore
 import com.zhousl.aether.data.AppSettings
+import com.zhousl.aether.data.ChatEngine
+import com.zhousl.aether.runtime.FreeHandEngine
+import com.zhousl.aether.runtime.needsPiHistoryRebuild
 import com.zhousl.aether.data.AutomaticModelPurpose
 import com.zhousl.aether.data.DisabledAuxiliaryModelKey
 import com.zhousl.aether.data.lowestAvailableReasoningEffort
@@ -286,7 +289,6 @@ import com.zhousl.aether.data.chatdb.SharedDraftSessionId
 import com.zhousl.aether.data.chatdb.PersistedChatSession
 import com.zhousl.aether.data.chatdb.deriveSharedSessionMetadata
 import com.zhousl.aether.data.chatdb.serializePersistedChatSession
-import com.zhousl.aether.runtime.FreeHandWorkspace
 import com.zhousl.aether.runtime.MultiplatformLocalRuntime
 import com.zhousl.aether.runtime.RuntimePiBridgeTransport
 import com.zhousl.aether.runtime.RuntimeSetupProgress
@@ -1412,7 +1414,6 @@ fun IosComposeApp(
         }
 
         val showcaseEnabled = remember { isIosShowcaseEnabled() }
-        var freeHandSelected by rememberSaveable { mutableStateOf(false) }
         var showcaseCatalog by remember { mutableStateOf(emptyList<PersistedChatSession>()) }
         val showcasePlayers = remember { mutableMapOf<String, com.zhousl.aether.data.ShowcasePlayback>() }
         var showcasePausedSessions by remember { mutableStateOf(emptySet<String>()) }
@@ -1975,6 +1976,11 @@ fun IosComposeApp(
                 options = modelOptions,
             )
             val config = resolveProviderForModel(requestedKey, fallbackModelKey)
+            val freeHand = sharedAppSettings.chatEngine == ChatEngine.FreeHand
+            if (freeHand && chromeEnabled) {
+                transientMessage = "FreeHand 使用本地终端，请先关闭 Chrome，或切回 Pi。"
+                return
+            }
             val shouldGenerateTitle = target.isDraft
             if (target.isDraft) {
                 target.id = "aether-session-${platformRandomUuid()}"
@@ -2095,12 +2101,15 @@ fun IosComposeApp(
                 val mappedPiEntryId = resolvedPiBranchMessageId?.let { messageId ->
                     historyStore?.getAgentMessageEntryIds(target.id, messageId)?.lastOrNull()
                 }
-                val resolvedSessionBranch = if (shouldResetPiBranch) {
+                val previousReply = requestMessages.lastOrNull { !it.fromUser && it.providerPayloadJson.isNotBlank() }
+                val resolvedSessionBranch = if (!freeHand && needsPiHistoryRebuild(previousReply?.providerPayloadJson.orEmpty())) {
+                    com.zhousl.aether.data.pi.PiSessionBranch()
+                } else if (shouldResetPiBranch && !freeHand) {
                     com.zhousl.aether.data.pi.PiSessionBranch(mappedPiEntryId)
                 } else {
                     null
                 }
-                val validatedAgentSessionFile = historyStore?.getAgentSessionMetadata(target.id)
+                val validatedAgentSessionFile = if (freeHand) "" else historyStore?.getAgentSessionMetadata(target.id)
                     ?.takeIf { metadata ->
                         metadata.piSessionId.isNotBlank() &&
                             metadata.jsonlPath.isNotBlank() &&
@@ -2167,6 +2176,7 @@ fun IosComposeApp(
                 runSharedAppCatching {
                     val reasoningTraceToolRoutingEnabled = config.supportsSharedVisibleReasoningTrace()
                     chatClient.runTurn(
+                        freeHand = if (freeHand) FreeHandEngine(runtime) else null,
                         config = config,
                         messages = turnMessages,
                         sessionId = target.id,
@@ -2175,7 +2185,10 @@ fun IosComposeApp(
                             .filter(SharedInstalledSkill::isEnabled)
                             .map(SharedInstalledSkill::guestPath),
                         skillCommand = skillSelection.activeSkills.firstOrNull()?.name.orEmpty(),
-                        systemPrompt = buildSharedPiAgentInstructions(
+                        systemPrompt = if (freeHand) {
+                            (listOf(sharedAppSettings.systemPrompt) + skillSelection.activeSkills.map { it.bodyMarkdown })
+                                .joinToString("\n\n")
+                        } else buildSharedPiAgentInstructions(
                             configuredPrompt = sharedAppSettings.systemPrompt,
                             workspaceDirectory = runtime.workspaceRoot,
                             availableSkills = skillSelection.availableSkills,
@@ -2379,7 +2392,7 @@ fun IosComposeApp(
                     )
                 }.fold(
                     onSuccess = { result ->
-                        completedPiTurnResult = result
+                        if (!freeHand) completedPiTurnResult = result
                         analyticsOutcome = if (result.errorMessage.isBlank()) "success" else "failure"
                         val completedAt = platformCurrentTimeMillis()
                         val turnDurationMillis = (completedAt - turnStartedAt).coerceAtLeast(0L)
@@ -3845,6 +3858,14 @@ fun IosComposeApp(
                 ) else null) {
                 Box(Modifier.fillMaxSize()) {
                     SharedChatScreen(
+                    engineSelector = {
+                        if (!showcaseEnabled) {
+                            ChatEngineSelector(sharedAppSettings.chatEngine, !currentSession.isWorking) { selected ->
+                                sharedAppSettings = sharedAppSettings.copy(chatEngine = selected)
+                                appScope.launch { settingsStore?.saveGeneralSettings(sharedAppSettings) }
+                            }
+                        }
+                    },
                     sessions = sessions.map { summary ->
                         val state = sessionStates[summary.id]
                         val desiredTitle = state?.title ?: summary.title
@@ -4186,7 +4207,6 @@ fun IosComposeApp(
                     },
                     onExportSession = ::exportSession,
                     onOpenSettings = ::openSettings,
-                    onOpenFreeHand = if (showcaseEnabled) null else ({ freeHandSelected = true }),
                     onDrawerOpened = {
                         appScope.launch {
                             runSharedAppCatching {
@@ -4199,7 +4219,7 @@ fun IosComposeApp(
                     },
                     drawerOpenedEventRegistered = "drawer.opened" in extensionSnapshot.eventNames,
                     useTabletLayout = useTabletLayout,
-                    sidebarHostAllowed = !freeHandSelected && startupResolved &&
+                    sidebarHostAllowed = startupResolved &&
                         (sharedAppSettings.privacyPolicyAccepted || showcaseEnabled) &&
                         !alpineSetupPreviewVisible &&
                         piExtensionUiRequest == null,
@@ -4258,14 +4278,7 @@ fun IosComposeApp(
                 onContinue = { alpineSetupPreviewVisible = false },
             )
         }
-        val freeHandVisible = freeHandSelected && startupResolved &&
-            sharedAppSettings.privacyPolicyAccepted && !showcaseEnabled
-        FreeHandWorkspaceHost(
-            workspace = remember(runtime, appScope) { FreeHandWorkspace(runtime, appScope) },
-            visible = freeHandVisible,
-            onReturnToPi = { freeHandSelected = false },
-        )
-        if (!freeHandVisible) piExtensionUiRequest?.let { request ->
+        piExtensionUiRequest?.let { request ->
             SharedPiExtensionUiDialog(
                 request = request,
                 onResult = { value ->
@@ -5721,6 +5734,7 @@ internal fun shouldAutoCompactSharedContext(
 @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class, kotlinx.coroutines.FlowPreview::class)
 @Composable
 private fun SharedChatScreen(
+    engineSelector: @Composable () -> Unit,
     sessions: List<SharedConversationSummary>,
     selectedSessionId: String,
     composerSessionKey: String,
@@ -5771,7 +5785,6 @@ private fun SharedChatScreen(
     onDeleteSession: (String) -> Unit,
     onExportSession: (String) -> Unit,
     onOpenSettings: () -> Unit,
-    onOpenFreeHand: (() -> Unit)?,
     onDrawerOpened: () -> Unit,
     drawerOpenedEventRegistered: Boolean,
     useTabletLayout: Boolean,
@@ -5922,7 +5935,6 @@ private fun SharedChatScreen(
         val latestOnExportSession by rememberUpdatedState(onExportSession)
         val latestOnDeleteSession by rememberUpdatedState(onDeleteSession)
         val latestOnOpenSettings by rememberUpdatedState(onOpenSettings)
-        val latestOnOpenFreeHand by rememberUpdatedState(onOpenFreeHand)
         val latestDismissKeyboard by rememberUpdatedState(dismissKeyboard)
 
         DisposableEffect(Unit) {
@@ -5953,7 +5965,6 @@ private fun SharedChatScreen(
                             if (id.isNotBlank()) latestOnDeleteSession(id)
                         }
                         "openSettings" -> latestOnOpenSettings()
-                        "openFreeHand" -> latestOnOpenFreeHand?.invoke()
                         "dismissKeyboard" -> latestDismissKeyboard()
                         "drawerOpened" -> {
                             if (drawerOpenedEventGate.onMobileDrawerOpened(latestDrawerOpenedEventRegistered)) {
@@ -5994,11 +6005,9 @@ private fun SharedChatScreen(
             sidebarSaveLabel,
             sidebarCloseLabel,
             sidebarMenuLabel,
-            onOpenFreeHand != null,
         ) {
             buildJsonObject {
                 put("visible", sidebarVisible)
-                put("freeHandAvailable", onOpenFreeHand != null)
                 put("dark", isDarkTheme)
                 put("reduceMotion", reduceMotion)
                 put("rtl", isRtl)
@@ -6231,7 +6240,7 @@ private fun SharedChatScreen(
         isDuo = isDuo,
         useNativeSidebar = useNativeSidebar,
         nativeSidebarLeadingInsetDp = nativeSidebarLeadingInsetDp,
-        nativeSidebarObscuresChat = nativeSidebarObscuresChat || !sidebarHostAllowed,
+        nativeSidebarObscuresChat = nativeSidebarObscuresChat,
         reduceMotion = reduceMotion,
         expanded = useTabletLayout && (!isDuo || !fold.active),
         drawerState = drawerState,
@@ -6257,15 +6266,6 @@ private fun SharedChatScreen(
                     }
                 },
                 headerContent = {
-                    onOpenFreeHand?.let { open ->
-                        FreeHandWorkspaceEntry {
-                            dismissKeyboard()
-                            scope.launch {
-                                drawerState.close()
-                                open()
-                            }
-                        }
-                    }
                     SharedAetherExtensionSlot(SharedExtensionSlotDrawerHeader)
                 },
                 footerContent = {
@@ -6499,6 +6499,7 @@ private fun SharedChatScreen(
                     }
                 }
                 ConversationTopBar(
+                    engineSelector = engineSelector,
                     modifier = Modifier.align(Alignment.TopCenter),
                     onHeightChanged = { topBarBodyHeightPx = it },
                     onMenu = {
@@ -6686,6 +6687,7 @@ private fun buildSharedConversationTimelineTargets(
 
 @Composable
 private fun ConversationTopBar(
+    engineSelector: @Composable () -> Unit,
     modifier: Modifier,
     onHeightChanged: (Int) -> Unit,
     onMenu: () -> Unit,
@@ -6797,6 +6799,7 @@ private fun ConversationTopBar(
                         )
                     }
                 }
+                engineSelector()
                 SharedAetherExtensionSlot(
                     SharedExtensionSlotChatTop,
                     Modifier.padding(horizontal = 20.dp),

@@ -190,6 +190,9 @@ class AetherAppRuntime(
     )
     val piAgentRunner = PiAgentRunner(
         bridge = piKernelBridge,
+        freeHand = com.zhousl.aether.runtime.FreeHandEngine(
+            com.zhousl.aether.runtime.AndroidAlpineFileManagerRuntime(alpineRuntime),
+        ),
         settingsRepository = settingsRepository,
         piExtensionStateRepository = piExtensionStateRepository,
         appExtensionManager = aetherAppExtensionManager,

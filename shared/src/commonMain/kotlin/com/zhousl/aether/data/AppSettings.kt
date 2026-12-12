@@ -175,6 +175,9 @@ data class AlpineEnvironmentVariable(
 )
 
 @Serializable
+enum class ChatEngine { Pi, FreeHand }
+
+@Serializable
 data class AppSettings(
     val piProviderId: String = DefaultPiProviderId,
     val providerConfigId: String = "",
@@ -224,6 +227,7 @@ data class AppSettings(
     val onboardingCompletedVersion: Int = 0,
     val privacyPolicyAccepted: Boolean = false,
     val lastUpdateCheckAtMillis: Long = 0L,
+    val chatEngine: ChatEngine = ChatEngine.Pi,
 )
 
 /** Root/Shizuku is only used when the user enables Virtual Display. */

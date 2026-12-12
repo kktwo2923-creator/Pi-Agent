@@ -97,12 +97,9 @@ Aether 的 UI 和交互大量参考了 ChatGPT、Codex CLI/App、Gemini、Poco A
 
 ## 🚀 快速开始
 
+在 AZ 原生聊天页，点模型下方的 **Pi / FreeHand** 切换下一轮使用的智能体内核。两者共用输入框、对话历史和已配置的模型。FreeHand 内核随包提供，使用 Alpine 的 Python 3；若环境缺少 Python，首次发送时需要联网补装。FreeHand 使用本地终端工具，不加载 Pi 专用扩展、手机操作和 Chrome 工具。
+
 见 <https://aether.baimoqilin.com/docs/quickstart>.
-
-
-### 在 Pi 和 FreeHand 之间切换
-
-Pi 是默认工作区。先完成 Alpine 设置，再从会话侧栏选择 **FreeHand**；第一次打开需要联网准备依赖。FreeHand 顶部的 **返回 Pi** 会回到原来的 Pi 会话，不会停止任一工作区正在运行的对话。FreeHand 使用官方界面和独立的连接设置、历史会话，不自动导入 Pi 的账号或密钥；两边都可以在 `/workspace` 下工作。
 
 
 ## 🤝 贡献与参与

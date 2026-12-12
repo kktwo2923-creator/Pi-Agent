@@ -311,6 +311,7 @@ private fun topOverlayTailGradient(): Brush = Brush.verticalGradient(
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun ConversationScreen(
+    engineSelector: @Composable () -> Unit = {},
     conversationStateKey: String,
     messages: List<ChatMessage>,
     workspaceDirectory: String,
@@ -772,6 +773,7 @@ fun ConversationScreen(
             }
 
             ConversationTopOverlay(
+                engineSelector = engineSelector,
                 modifier = Modifier.align(Alignment.TopCenter),
                 onBodyHeightChanged = { topBarBodyHeightPx = it },
                 modelOptions = modelOptions,
@@ -874,6 +876,7 @@ private fun LazyListState.isAtConversationBottom(): Boolean {
 
 @Composable
 private fun ConversationTopOverlay(
+    engineSelector: @Composable () -> Unit,
     modifier: Modifier = Modifier,
     onBodyHeightChanged: (Int) -> Unit,
     modelOptions: List<ProviderModelOption>,
@@ -911,6 +914,7 @@ private fun ConversationTopOverlay(
                     onReasoningEffortSelected = onReasoningEffortSelected,
                     onNewChat = onNewChat,
                 )
+                engineSelector()
                 AetherExtensionSlot(
                     slot = AetherExtensionSlotChatTop,
                     modifier = Modifier.padding(horizontal = 20.dp),

@@ -5,6 +5,7 @@ import android.os.SystemClock
 import com.zhousl.aether.AetherForegroundService
 import com.zhousl.aether.AetherNotificationController
 import com.zhousl.aether.AppForegroundTracker
+import com.zhousl.aether.runtime.needsPiHistoryRebuild
 import com.zhousl.aether.runtime.RuntimeRouter
 import com.zhousl.aether.runtime.RuntimeShellTool
 import com.zhousl.aether.data.pi.PiAgentRunner
@@ -491,7 +492,7 @@ class SessionExecutionManager(
             SessionTurnRequest(
                 sessionId = sessionId,
                 settings = resolveModelSettings(
-                    baseSettings = settings,
+                    baseSettings = settings.copy(chatEngine = ChatEngine.Pi),
                     providerConfigs = providerConfigs,
                     preferredModelKey = selectedModelKey,
                     fallbackModelKey = resolveDefaultChatModelKey(settings, providerConfigs),
@@ -649,7 +650,8 @@ class SessionExecutionManager(
                 sessionId = handle.sessionId,
                 mode = request.settings.agentWorkspaceMode,
             )
-            val agentSessionMetadata = chatRepository.getAgentSessionMetadata(handle.sessionId)
+            val freeHand = request.settings.chatEngine == ChatEngine.FreeHand
+            val agentSessionMetadata = if (freeHand) null else chatRepository.getAgentSessionMetadata(handle.sessionId)
                 ?.takeIf { metadata -> validateAgentSessionFile(metadata.piSessionId, metadata.jsonlPath) }
             val activeRuntimeId = LocalRuntimeId.fromStorage(agentSessionMetadata?.runtime)
                 ?: runtimeRouter.runtimeFor(request.settings, null)?.id
@@ -691,7 +693,12 @@ class SessionExecutionManager(
             val isReasoningModel = modelKey in cachedReasoningModels
             val modelsDevThinkingLevels = settingsRepository.loadThinkingCatalogCache()[modelKey]
             val modelsDevLimits = settingsRepository.loadModelLimitsCache()[modelKey]
-            val resolvedSessionBranch = if (request.forkPiSession) {
+            val previousReply = request.requestMessages.lastOrNull {
+                it.author == MessageAuthor.Agent && it.providerPayloadJson.isNotBlank()
+            }
+            val resolvedSessionBranch = if (!freeHand && needsPiHistoryRebuild(previousReply?.providerPayloadJson.orEmpty())) {
+                com.zhousl.aether.data.pi.PiSessionBranch()
+            } else if (request.forkPiSession && !freeHand) {
                 com.zhousl.aether.data.pi.PiSessionBranch(
                     request.piBranchMessageId?.let { messageId ->
                         chatRepository.getAgentMessageEntryIds(handle.sessionId, messageId).lastOrNull()
@@ -1817,6 +1824,9 @@ class SessionExecutionManager(
     }
 
     private fun validateRequest(request: SessionTurnRequest): String? = when {
+        request.settings.chatEngine == ChatEngine.FreeHand && (request.agentModeEnabled || request.chromeEnabled) ->
+            "FreeHand 使用本地终端，请先关闭手机操作和 Chrome，或切回 Pi。"
+
         request.agentModeEnabled && !request.settings.agentModeAuthorizationEnabled ->
                 "Phone Use is selected, but authorization is disabled. Enable it in Settings > Phone Use first."
 

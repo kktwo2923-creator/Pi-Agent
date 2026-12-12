@@ -373,9 +373,6 @@ fun AetherApp(
     val appRuntime = remember(context) {
         (context.applicationContext as AetherApplication).runtime
     }
-    var freeHandSelected by rememberSaveable { mutableStateOf(false) }
-    val freeHandVisible = freeHandSelected && uiState.isStartupRouteResolved &&
-        uiState.settings.privacyPolicyAccepted && !com.zhousl.aether.BuildConfig.SHOWCASE_MODE
     val extensionManager = appRuntime.aetherAppExtensionManager
     val extensionState = extensionManager.state.collectAsStateWithLifecycle().value
     val piExtensionUiRequest = extensionManager.piUiRequest.collectAsStateWithLifecycle().value
@@ -462,7 +459,6 @@ fun AetherApp(
                                 language = effectiveLanguage,
                                 nativeModState = nativeModState,
                                 onNotificationPermissionRequested = onNotificationPermissionRequested,
-                                onOpenFreeHand = { freeHandSelected = true },
                                 drawerOpenedEventRegistered =
                                     "drawer.opened" in extensionState.snapshot.eventNames,
                                 onDrawerOpened = {
@@ -476,12 +472,7 @@ fun AetherApp(
                     AetherExtensionOverlaySlot(Modifier.fillMaxSize())
                 }
             }
-            FreeHandWorkspaceHost(
-                workspace = viewModel.freeHandWorkspace,
-                visible = freeHandVisible,
-                onReturnToPi = { freeHandSelected = false },
-            )
-            if (!freeHandVisible) piExtensionUiRequest?.let { request ->
+            piExtensionUiRequest?.let { request ->
                 PiExtensionUiDialog(
                     request = request,
                     onResult = { value ->
@@ -560,7 +551,6 @@ private fun AetherAppContent(
     language: AppLanguage,
     nativeModState: AetherNativeModState,
     onNotificationPermissionRequested: () -> Unit,
-    onOpenFreeHand: () -> Unit,
     drawerOpenedEventRegistered: Boolean,
     onDrawerOpened: () -> Unit,
 ) {
@@ -942,14 +932,6 @@ private fun AetherAppContent(
                     sessionExportLauncher.launch("${session.title.ifBlank { "aether-session" }}.json")
                 },
                 onDeleteSession = viewModel::deleteSession,
-                onOpenFreeHand = if (uiState.currentScreen == AppScreen.Chat && !com.zhousl.aether.BuildConfig.SHOWCASE_MODE) {
-                    {
-                        scope.launch {
-                            drawerState.close()
-                            onOpenFreeHand()
-                        }
-                    }
-                } else null,
                 onSettingsSelected = {
                     scope.launch {
                         drawerState.close()
@@ -1054,6 +1036,11 @@ private fun AetherAppContent(
                         modifier = Modifier.fillMaxSize(),
                     ) {
                         ConversationScreen(
+                    engineSelector = {
+                        if (!com.zhousl.aether.BuildConfig.SHOWCASE_MODE) {
+                            ChatEngineSelector(uiState.settings.chatEngine, !isCurrentSessionRunning, viewModel::selectChatEngine)
+                        }
+                    },
                     conversationStateKey = uiState.currentSessionId,
                     messages = currentMessages,
                     workspaceDirectory = currentRuntimeWorkspaceDirectory,

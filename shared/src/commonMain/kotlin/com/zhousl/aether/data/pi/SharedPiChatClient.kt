@@ -11,6 +11,7 @@ import com.zhousl.aether.data.normalizeLlmUserAgent
 import com.zhousl.aether.data.platformCurrentTimeMillis
 import com.zhousl.aether.data.platformDefaultSystemPrompt
 import com.zhousl.aether.data.platformRandomUuid
+import com.zhousl.aether.runtime.FreeHandEngine
 import com.zhousl.aether.runtime.SharedPiBridgeClient
 import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.cancelAndJoin
@@ -206,7 +207,45 @@ class SharedPiChatClient(
         onHostToolFinished: suspend (SharedPiHostToolCall, SharedHostToolResult) -> Unit = { _, _ -> },
         onStreamingStatus: suspend (SharedPiStreamingStatus?) -> Unit = {},
         pollInjectedUserMessages: suspend () -> List<SharedPiChatMessage> = { emptyList() },
+        freeHand: FreeHandEngine? = null,
     ): SharedPiTurnResult {
+        if (freeHand != null) {
+            onStreamingStatus(SharedPiStreamingStatus("FreeHand"))
+            val model = config.toSharedPiModelConfig(
+                timeoutMillis, isReasoningModel ?: (reasoning != "off"), thinkingLevelMap, modelsDevThinkingLevels, modelsDevLimits,
+            )
+            val result = freeHand.runTurn(
+                model = config.modelId,
+                messagesJson = messages.toPiMessages().toString(),
+                instructions = systemPrompt,
+                onPreparing = { onStreamingStatus(SharedPiStreamingStatus("FreeHand", "正在准备 Python 3…")) },
+                onTool = { id, name, args, output, failed ->
+                    onToolEvent(SharedPiToolEvent(id, name, args, output, isRunning = output == null, isError = failed))
+                },
+                infer = { context, summary ->
+                    onAssistantRequestStarted()
+                    val response = bridge.request(
+                        type = "complete_once",
+                        payload = buildJsonObject {
+                            put("model_config", model)
+                            put("session_id", sessionId)
+                            put("structured_context", Json.parseToJsonElement(context))
+                            put("reasoning", if (isReasoningModel == true && !summary) reasoning else "off")
+                            put("stream", !summary)
+                        },
+                        onEvent = { event, payload ->
+                            when (event) {
+                                "assistant_text_delta" -> onAssistantTextDelta(payload.string("delta"))
+                                "assistant_reasoning_delta" -> onAssistantReasoningDelta(payload.string("delta"))
+                            }
+                        },
+                    )
+                    response.toSharedPiTurnResult(config) // Persist host-side OAuth refreshes as usual.
+                    response.toString()
+                },
+            )
+            return Json.parseToJsonElement(result).jsonObject.toSharedPiTurnResult(config)
+        }
         val appendedPiEntryIds = mutableListOf<String>()
         val extensionLoadOptions = bridge.extensionLoadOptions()
         val resolvedSessionId = sessionId.ifBlank { "aether-session-${platformRandomUuid()}" }

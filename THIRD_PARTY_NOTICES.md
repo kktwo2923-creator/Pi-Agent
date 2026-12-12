@@ -34,9 +34,9 @@ packages retain their own licenses. The build downloads the archive from the
 official Alpine CDN and verifies SHA-256
 `f31202c4070c4ef7de9e157e1bd01cb4da3a2150035d74ea5372c5e86f1efac1`.
 
-## Microsoft FreeHand
+## Microsoft FreeHand 0.1.5
 
-The optional FreeHand workspace uses the official [Microsoft FreeHand](https://github.com/microsoft/FreeHand)
-foreground web UI. It installs [`freehand-ai` 0.1.5](https://pypi.org/project/freehand-ai/0.1.5/)
-from PyPI in the existing runtime on first use. The upstream package is MIT-licensed and carries
-its own license and notices; it is not modified or vendored in this repository.
+AZ embeds the standard library agent runtime and prompt from [Microsoft FreeHand](https://github.com/microsoft/FreeHand)
+(`freehand-ai==0.1.5`, MIT). Original runtime files, the MIT license and upstream third-party notices are under
+`shared/src/commonMain/composeResources/files/freehand/`. The native adapter (`bridge.py` and `launch.sh`)
+uses the host's model transport. No FreeHand web frontend or web server is bundled.

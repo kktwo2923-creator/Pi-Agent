@@ -9,6 +9,8 @@ import com.zhousl.aether.data.AetherSelfManagementTool
 import com.zhousl.aether.data.AetherToolExecutor
 import com.zhousl.aether.data.AgentToolEvent
 import com.zhousl.aether.data.AppSettings
+import com.zhousl.aether.data.ChatEngine
+import com.zhousl.aether.runtime.FreeHandEngine
 import com.zhousl.aether.data.LlmMessage
 import com.zhousl.aether.data.LlmTextPart
 import com.zhousl.aether.data.LocalRuntimeId
@@ -44,6 +46,7 @@ class PiAgentRunner(
     private val alpineChromeController: AlpineChromeController? = null,
     private val termuxRuntimeOperations: TermuxRuntimeOperations? = null,
     private val diagnosticLogger: AetherDiagnosticLogger = AetherDiagnosticLogger.NoOp,
+    private val freeHand: FreeHandEngine? = null,
 ) {
     suspend fun runTurn(
         settings: AppSettings,
@@ -74,6 +77,50 @@ class PiAgentRunner(
         onStreamingStatus: suspend (StreamingStatus?) -> Unit = {},
         pollInjectedUserMessages: suspend () -> List<LlmMessage> = { emptyList() },
     ): Result<AetherAgentTurnResult> {
+        if (settings.chatEngine == ChatEngine.FreeHand) {
+            return runCatchingPreservingCancellation {
+                onStreamingStatus(StreamingStatus("FreeHand"))
+                val model = settings.toPiModelConfig(thinkingLevelMap, isReasoningModel, modelsDevThinkingLevels, modelsDevLimits)
+                val result = checkNotNull(freeHand).runTurn(
+                    model = settings.modelId,
+                    messagesJson = messages.toPiJson().toString(),
+                    instructions = (listOf(settings.systemPrompt) + activeSkills.map { it.bodyMarkdown }).joinToString("\n\n"),
+                    onPreparing = { onStreamingStatus(StreamingStatus("FreeHand", "正在准备 Python 3…")) },
+                    onTool = { id, name, args, output, _ ->
+                        onToolEvent(AgentToolEvent(id, name, args, output, isRunning = output == null))
+                    },
+                    infer = { context, summary ->
+                        onAssistantRequestStarted()
+                        val response = bridge.completeOnce(JSONObject().apply {
+                            put("model_config", model.toJson())
+                            put("session_id", sessionId)
+                            put("structured_context", JSONObject(context))
+                            put("reasoning", if (isReasoningModel && !summary) settings.toPiThinkingLevel() else "off")
+                            put("stream", !summary)
+                        }) { event, payload ->
+                            when (event) {
+                                "assistant_text_delta" -> onAssistantTextDelta(payload.optString("delta"))
+                                "assistant_reasoning_delta" -> onAssistantReasoningDelta(payload.optString("delta"))
+                            }
+                        }
+                        val completion = response.toPiCompletionResult()
+                        if (settings.providerConfigId.isNotBlank() && completion.updatedOauthCredentialJson.isNotBlank()) {
+                            settingsRepository?.updateProviderOAuthCredential(settings.providerConfigId, completion.updatedOauthCredentialJson)
+                        }
+                        if (completion.developerRoleUnsupportedDetected && settings.providerConfigId.isNotBlank()) {
+                            settingsRepository?.setProviderDeveloperRoleUnsupported(settings.providerConfigId, true)
+                        }
+                        response.toString()
+                    },
+                )
+                val completion = JSONObject(result).toPiCompletionResult()
+                AetherAgentTurnResult(
+                    assistantText = completion.assistantText,
+                    tokenUsage = completion.usage,
+                    providerPayloadJson = completion.toProviderPayloadJson(),
+                )
+            }
+        }
         onStreamingStatus(StreamingStatus("Thinking", "Aether is working on this turn."))
         diagnosticLogger.event(
             category = "pi_agent",

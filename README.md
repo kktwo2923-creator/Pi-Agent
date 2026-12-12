@@ -92,12 +92,9 @@ Aether's UI and interactions are heavily inspired by excellent, mature applicati
 
 ## 🚀 Quick Start
 
+In the native AZ chat, use **Pi / FreeHand** below the model to choose the engine for the next turn. Both use the same composer, history and configured model. The bundled FreeHand core needs Python 3 in Alpine, installed on first send if missing. Its local shell is independent of Pi extensions, Phone Use and Chrome tools.
+
 See <https://aether.baimoqilin.com/docs/quickstart>.
-
-
-### Switch between Pi and FreeHand
-
-Pi is the default workspace. After setting up Alpine, open **FreeHand** from the conversation sidebar. The first launch prepares its dependencies and requires an internet connection. Choose **Back to Pi** to return to your Pi conversation without stopping a running turn in either workspace. FreeHand uses its official UI and keeps its own connections and conversation history; Pi credentials are not imported. Both can work in `/workspace`.
 
 
 ## 🤝 Contributing
