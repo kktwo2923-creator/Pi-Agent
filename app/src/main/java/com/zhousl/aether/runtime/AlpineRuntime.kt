@@ -35,7 +35,6 @@ private const val AlpineDefaultTailBytes = 12 * 1024
 private const val AlpineMaxTailBytes = 64 * 1024
 private const val AlpineNetworkRateWindowMillis = 5_000L
 private const val AlpineAssetRoot = "runtimes/alpine/arm64-v8a"
-private const val AlpineHostLinker = "/system/bin/linker64"
 private const val AlpineNetworkTraceUrl = "https://www.cloudflare.com/cdn-cgi/trace"
 private const val AlpineNetworkDetectionTimeoutMillis = 4_000
 private const val AlpineOfficialRepository = "https://dl-cdn.alpinelinux.org/alpine"
@@ -499,10 +498,10 @@ class AlpineRuntime(
                 issue = LocalRuntimeIssue.Failed,
                 detail = "Alpine host runtime is incomplete.",
             )
-            !File(AlpineHostLinker).isFile -> LocalRuntimeSetupState(
+            !File(alpineHostLauncher(prootFile)).isFile -> LocalRuntimeSetupState(
                 runtimeId = id,
                 issue = LocalRuntimeIssue.Failed,
-                detail = "Android dynamic linker is unavailable: $AlpineHostLinker",
+                detail = "Android runtime launcher is unavailable: ${alpineHostLauncher(prootFile)}",
             )
             !File(rootfsDir, "bin/sh").existsNoFollow() -> LocalRuntimeSetupState(
                 runtimeId = id,
@@ -725,7 +724,7 @@ class AlpineRuntime(
         workingDirectory: String,
     ): ProcessBuilder {
         val prootCommand = listOf(
-            AlpineHostLinker,
+            alpineHostLauncher(prootFile),
             prootFile.absolutePath,
             // apk-tools 3 commits its database with O_TMPFILE + linkat(). Android denies
             // that linkat() in app-private storage; proot turns it into a regular file.
@@ -763,7 +762,7 @@ class AlpineRuntime(
 
     private fun buildAlpineInteractiveCommand(): List<String> =
         listOf(
-            AlpineHostLinker,
+            alpineHostLauncher(prootFile),
             prootFile.absolutePath,
             // Keep interactive apk installs consistent with non-interactive commands.
             "--link2symlink",

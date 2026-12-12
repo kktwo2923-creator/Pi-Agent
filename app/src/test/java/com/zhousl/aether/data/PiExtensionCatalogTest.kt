@@ -146,7 +146,7 @@ class PiExtensionCatalogTest {
             id = "import:aether:/root/.aether/extensions/pi-web-access",
             name = "pi-web-access",
             source = "Imported",
-            installedPath = "/data/user/0/top.ktwo.twoagent/files/runtimes/alpine/rootfs/root/.aether/extensions/pi-web-access",
+            installedPath = "/data/user/0/com.baimoqilin.aether/files/runtimes/alpine/rootfs/root/.aether/extensions/pi-web-access",
             kind = PiExtensionInstallKind.Imported,
         )
         assertTrue(isCatalogEntryInstalled(catalogEntry, listOf(preinstalled)))

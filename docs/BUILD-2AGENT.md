@@ -11,7 +11,7 @@ python3 -B -m unittest discover -s scripts/tests -p 'test_*.py' -v
 ./gradlew :app:assembleDebug
 ```
 
-`app/build/outputs/apk/debug/app-debug.apk` is development-signed (`top.ktwo.twoagent.debug`). `./gradlew :app:assembleRelease` produces an **unsigned** `top.ktwo.twoagent` arm64 APK. An unsigned artifact is for inspection or subsequent signing only. Keep the same signing identity for all updates. The namespace and internal Aether-compatible APIs are intentionally unchanged.
+`app/build/outputs/apk/debug/app-debug.apk` is development-signed (`com.baimoqilin.aether.debug`). `./gradlew :app:assembleRelease` produces an **unsigned** `com.baimoqilin.aether` arm64 APK. An unsigned artifact is for inspection or subsequent signing only. Keep the same signing identity for all updates. The namespace and internal Aether-compatible APIs are intentionally unchanged.
 
 ## Stable Android releases
 
@@ -30,4 +30,4 @@ Use a Mac with Xcode, the pinned submodules (`git submodule update --init --recu
 
 ## Manual smoke check
 
-Open the same chat in Pi and FreeHand, generate a linked document, switch engines and inspect the folder button. Check duplicate paths, a missing file, two folders containing the same name, a code block with a sample link, and switching chats. On narrow screens test large text, dark mode, landscape and the keyboard. Verify that Phone Use and Chrome are not offered in FreeHand, and that previously selected Pi options return on switching back. Confirm coexistence with Aether and verify the package name before testing an update.
+Open the same chat in Pi and FreeHand, generate a linked document, switch engines and inspect the folder button. Check duplicate paths, a missing file, two folders containing the same name, a code block with a sample link, and switching chats. On narrow screens test large text, dark mode, landscape and the keyboard. Verify that Phone Use and Chrome are not offered in FreeHand, and that previously selected Pi options return on switching back. For an Android in-place upgrade verify `com.baimoqilin.aether`, matching signer and increasing version code, then check the original UID, chat data and workspace. Do not uninstall or reset the old app. The separate preview package `top.ktwo.twoagent` cannot be upgraded by this APK.

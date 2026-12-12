@@ -109,7 +109,7 @@ android {
     compileSdk = 36
 
     defaultConfig {
-        applicationId = "top.ktwo.twoagent"
+        applicationId = "com.baimoqilin.aether"
         minSdk = 26
         // Alpine/Termux-style local runtimes install executable ELF files into app-private
         // storage. Android blocks execve() from that location for targetSdk >= 29.

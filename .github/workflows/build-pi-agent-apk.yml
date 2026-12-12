@@ -141,7 +141,7 @@ jobs:
           import os, pathlib, re
           badging = (pathlib.Path(os.environ['RUNNER_TEMP']) / 'badging').read_text()
           info = dict(re.findall(r"(\w+)='([^']*)'", badging.splitlines()[0]))
-          if info.get('name') != 'top.ktwo.twoagent' or 'v' + info.get('versionName', '') != os.environ['GITHUB_REF_NAME']:
+          if info.get('name') != 'com.baimoqilin.aether' or 'v' + info.get('versionName', '') != os.environ['GITHUB_REF_NAME']:
               raise SystemExit('APK package or tag mismatch')
           PY
       - name: Sign, verify and checksum the release APK

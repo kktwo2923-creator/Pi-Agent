@@ -12,7 +12,7 @@
 
 ## Get started
 
-1. Use a signed APK from this repository’s Releases, or [build from source](docs/BUILD-2AGENT.md) if none is available. Unsigned CI artifacts are not installable. Android 8.0+, arm64-v8a, `top.ktwo.twoagent`. The app coexists with Aether and does not import its data automatically.
+1. Use a signed APK from this repository’s Releases, or [build from source](docs/BUILD-2AGENT.md) if none is available. Unsigned CI artifacts are not installable. Android 8.0+, arm64-v8a, `com.baimoqilin.aether`. Install over the original 2Agent with the same signing key to retain its data. The separate `top.ktwo.twoagent` preview is not replaced.
 2. Configure a model and initialize Alpine. The bundled FreeHand engine installs Python 3 on first use if missing. Adjust turn, timeout and output limits in Engines & workspace.
 3. Ask for a Markdown link such as `[Report](/workspace/report.pdf)`. Tap the folder in the chat header to search by file name, path or link label and open the preview.
 

@@ -20,10 +20,10 @@ class AppUpdateManagerTest {
 
     @Test
     fun installerRequiresTheExactPackageIncludingVariantSuffix() {
-        val appId = "top.ktwo.twoagent"
+        val appId = "com.baimoqilin.aether"
         assertTrue(matchesInstalledPackage(appId, appId))
         assertTrue(matchesInstalledPackage("$appId.nightly", "$appId.nightly"))
-        assertFalse(matchesInstalledPackage("com.baimoqilin.aether", appId))
+        assertFalse(matchesInstalledPackage("top.ktwo.twoagent", appId))
         assertFalse(matchesInstalledPackage(appId, "$appId.debug"))
         assertFalse(matchesInstalledPackage("$appId.showcase", appId))
         assertFalse(matchesInstalledPackage(null, appId))

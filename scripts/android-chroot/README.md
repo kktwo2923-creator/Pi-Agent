@@ -1,12 +1,11 @@
 # Android shared-root build only
 
 `proot.sh` is the device-specific shell launcher, **not** the binary for
-regular PRoot installations. For the 2Agent shared-root release, the build
-snapshot supplies this file as `assets/runtimes/alpine/arm64-v8a/proot.bin`
-and sets `AlpineHostLinker` to `/bin/sh`. Do not replace the normal Android
-asset in the repo. The app extracts its launcher at Alpine initialization,
-not on every APK upgrade. Existing installations need the matching launcher
-updated in place; never reset a workspace just to refresh it.
+regular PRoot installations. The 2.1.7 shared-root release extracted this file
+as `bin/proot`. On an in-place upgrade, both terminal and command paths use
+`/system/bin/sh` only for that exact installed launcher (pinned digest in
+`AlpineLauncher.kt`). New installs keep the native PRoot asset and linker.
+Do not replace the normal Android asset or reset a workspace during an update.
 
 The launcher executes inside its own mount namespace. When the selected
 root belongs to another app, it binds 2Agent's own `etc/resolv.conf` instead

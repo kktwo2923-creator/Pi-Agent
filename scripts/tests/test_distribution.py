@@ -7,7 +7,8 @@ import xml.etree.ElementTree as ET
 
 
 ROOT = Path(__file__).resolve().parents[2]
-PACKAGE = 'top.ktwo.twoagent'
+PACKAGE = 'com.baimoqilin.aether'
+IOS_BUNDLE = 'top.ktwo.twoagent'
 GITHUB = 'https://github.com/kktwo2923-creator/Pi-Agent'
 
 
@@ -28,8 +29,8 @@ class DistributionTest(unittest.TestCase):
     def test_ios_group_matches_file_provider_and_version(self):
         ios = ROOT / 'iosApp'
         config = (ios / 'Configuration/Base.xcconfig').read_text()
-        self.assertIn('PRODUCT_BUNDLE_IDENTIFIER = ' + PACKAGE, config)
-        group = 'group.' + PACKAGE
+        self.assertIn('PRODUCT_BUNDLE_IDENTIFIER = ' + IOS_BUNDLE, config)
+        group = 'group.' + IOS_BUNDLE
         entitlements = plistlib.loads((ios / 'Aether.entitlements').read_bytes())
         provider = plistlib.loads((ios / 'FileProvider/Info.plist').read_bytes())
         self.assertEqual(entitlements['com.apple.security.application-groups'], [group])

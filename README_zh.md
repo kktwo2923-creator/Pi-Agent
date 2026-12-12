@@ -12,7 +12,7 @@
 
 ## 开始使用
 
-1. 从本仓库 Releases 获取正式签名 APK；没有发布时可按[构建指南](docs/BUILD-2AGENT.md)自行构建。Actions 里带 `unsigned` 的文件不能直接安装。Android 8.0+、arm64-v8a，包名 `top.ktwo.twoagent`。可以和 Aether 共存，不会迁移旧应用数据。
+1. 从本仓库 Releases 获取正式签名 APK；没有发布时可按[构建指南](docs/BUILD-2AGENT.md)自行构建。Actions 里带 `unsigned` 的文件不能直接安装。Android 8.0+、arm64-v8a，保留原包名 `com.baimoqilin.aether`。使用同一签名直接覆盖旧版 2Agent，无需卸载或清除数据。独立预览版 `top.ktwo.twoagent` 不会被此包覆盖。
 2. 设置模型提供商，初始化 Alpine。FreeHand 随包提供，缺少 Python 3 时首次使用需联网安装。打开「双核与工作区」可调整循环、超时和工具输出上限。
 3. 要求助手生成文件并提供工作区 Markdown 链接，例如 `[报告](/workspace/report.pdf)`。点聊天顶栏的文件夹，按文件名、路径或链接标题搜索，再点文件预览或导出。
 
