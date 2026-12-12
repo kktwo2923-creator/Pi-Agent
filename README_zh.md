@@ -1,10 +1,10 @@
-> **Pi Agent** — Ktwo 下游构建，基于 [Zhou-Shilin/Aether](https://github.com/Zhou-Shilin/Aether)（GPL-3.0）。
+> **2Agent** — Ktwo 下游构建，基于 [Zhou-Shilin/Aether](https://github.com/Zhou-Shilin/Aether)（GPL-3.0）。
 
 <p align="center">
-  <img src="app/src/main/res/drawable-nodpi/aether_mark.png" width="128" height="128" alt="Aether Logo">
+  <img src="app/src/main/res/drawable-nodpi/aether_mark.png" width="128" height="128" alt="2Agent · Pi + FreeHand">
 </p>
 
-<h1 align="center">Aether | 扶摇</h1>
+<h1 align="center">2Agent</h1>
 
 <p align="center">
   <strong>Soar with local AI.</strong><br>

@@ -36,7 +36,9 @@ official Alpine CDN and verifies SHA-256
 
 ## Microsoft FreeHand 0.1.5
 
-AZ embeds the standard library agent runtime and prompt from [Microsoft FreeHand](https://github.com/microsoft/FreeHand)
+2Agent embeds the standard library agent runtime and prompt from [Microsoft FreeHand](https://github.com/microsoft/FreeHand)
 (`freehand-ai==0.1.5`, MIT). Original runtime files, the MIT license and upstream third-party notices are under
 `shared/src/commonMain/composeResources/files/freehand/`. The native adapter (`bridge.py` and `launch.sh`)
 uses the host's model transport. No FreeHand web frontend or web server is bundled.
+The app icon and launch artwork pair the Pi mark with the gradient glyph from
+FreeHand 0.1.5 (`web/logo-on-light.svg`), credited to Microsoft under the same MIT license.

@@ -6988,11 +6988,11 @@ private fun AboutPage(
             Image(
                 painter = painterResource(R.drawable.aether_mark),
                 contentDescription = stringResource(R.string.settings_aether_logo),
-                modifier = Modifier.size(112.dp),
+                modifier = Modifier.size(112.dp).clip(RoundedCornerShape(26.dp)).background(Color.White),
             )
             Spacer(Modifier.height(14.dp))
             Text(
-                text = "Aether",
+                text = stringResource(R.string.app_name),
                 style = MaterialTheme.typography.titleLarge,
                 color = AetherOnSurface,
             )

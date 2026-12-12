@@ -121,7 +121,7 @@ class PiAgentRunner(
                 )
             }
         }
-        onStreamingStatus(StreamingStatus("Thinking", "Aether is working on this turn."))
+        onStreamingStatus(StreamingStatus("Thinking", "2Agent is working on this turn."))
         diagnosticLogger.event(
             category = "pi_agent",
             event = "run_turn_start",

@@ -162,7 +162,7 @@ android {
             initWith(getByName("debug"))
             applicationIdSuffix = ".showcase"
             matchingFallbacks += listOf("debug")
-            resValue("string", "showcase_app_name", "Aether Showcase")
+            resValue("string", "showcase_app_name", "2Agent Showcase")
             manifestPlaceholders["appIcon"] = "@mipmap/ic_launcher"
             manifestPlaceholders["appRoundIcon"] = "@mipmap/ic_launcher_round"
             manifestPlaceholders["appLabel"] = "@string/showcase_app_name"
@@ -185,7 +185,7 @@ android {
             initWith(getByName("release"))
             applicationIdSuffix = ".nightly"
             matchingFallbacks += listOf("release")
-            resValue("string", "nightly_app_name", "Aether Nightly")
+            resValue("string", "nightly_app_name", "2Agent Nightly")
             buildConfigField("String", "UPDATE_CHANNEL", "\"nightly\"")
             manifestPlaceholders["appIcon"] = "@mipmap/ic_launcher_nightly"
             manifestPlaceholders["appRoundIcon"] = "@mipmap/ic_launcher_nightly_round"

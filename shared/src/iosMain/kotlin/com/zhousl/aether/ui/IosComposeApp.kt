@@ -877,7 +877,7 @@ private const val SharedContextWindowTokens = 128_000L
 private const val SharedAutoCompactionReserveTokens = 16_384L
 
 private const val SharedInitialStreamingStatusText = "Thinking"
-private const val SharedInitialStreamingStatusDetail = "Aether is working on this turn."
+private const val SharedInitialStreamingStatusDetail = "2Agent is working on this turn."
 private const val SharedProviderValidationErrorText =
     "The selected provider is not fully configured."
 private const val SharedInlineImageAttachmentMaxBytes = 5L * 1024L * 1024L
@@ -4252,7 +4252,16 @@ fun IosComposeApp(
             }
         }
         if (!startupResolved) {
-            Box(Modifier.fillMaxSize().background(AetherBackground).testTag("aether-startup-loading"))
+            Box(
+                Modifier.fillMaxSize().background(Color.White).testTag("aether-startup-loading"),
+                contentAlignment = Alignment.Center,
+            ) {
+                Image(
+                    painter = painterResource(Res.drawable.agent_splash),
+                    contentDescription = null,
+                    modifier = Modifier.size(240.dp),
+                )
+            }
         } else if (!sharedAppSettings.privacyPolicyAccepted && !showcaseEnabled) {
             SharedPrivacyPolicyConsentDialog(
                 onOpenPolicy = {
@@ -8332,9 +8341,9 @@ internal fun sharedReasoningToolStatus(tool: SharedChatToolInvocation): String {
             (args?.get("categories") as? JsonArray)
                 ?.mapNotNull { (it as? JsonPrimitive)?.contentOrNull?.trim()?.takeIf(String::isNotBlank) }
                 ?.joinToString(", ").orEmpty(),
-            "Aether settings",
+            "2Agent settings",
         )
-        "aether_config_set" -> action("Updating", "Updated", args?.string("category").orEmpty(), "Aether settings")
+        "aether_config_set" -> action("Updating", "Updated", args?.string("category").orEmpty(), "2Agent settings")
         "aether_skill_manage" -> when (args?.string("action").orEmpty().lowercase()) {
             "install_remote" -> action("Installing", "Installed", args?.string("url").orEmpty(), "Agent Skills")
             "remove" -> action("Removing", "Removed", args?.string("skill_id").orEmpty().ifBlank { args?.string("skillId").orEmpty() }, "Agent Skills")

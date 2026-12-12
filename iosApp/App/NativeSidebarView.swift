@@ -16,7 +16,7 @@ struct SidebarSessionItem: Identifiable, Equatable {
 }
 
 struct SidebarStrings: Equatable {
-    var appName = "Aether"
+    var appName = "2Agent"
     var chat = "Chat"
     var newChat = "New chat"
     var search = "Search"

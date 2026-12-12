@@ -115,7 +115,7 @@ fun OnboardingLandingStep(
                             Image(
                                 painter = painterResource(Res.drawable.aether_mark),
                                 contentDescription = null,
-                                modifier = Modifier.size(104.dp),
+                                modifier = Modifier.size(104.dp).clip(RoundedCornerShape(24.dp)).background(Color.White),
                             )
                             Spacer(modifier = Modifier.height(28.dp))
                             Text(

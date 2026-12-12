@@ -308,7 +308,7 @@ class SharedPiChatClient(
         onStreamingStatus(
             SharedPiStreamingStatus(
                 text = "Thinking",
-                detail = "Aether is working on this turn.",
+                detail = "2Agent is working on this turn.",
             )
         )
         val eventHandler: suspend (String, JsonObject) -> Unit = { event, eventPayload ->

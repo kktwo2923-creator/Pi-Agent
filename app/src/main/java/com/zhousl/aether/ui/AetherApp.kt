@@ -942,11 +942,14 @@ private fun AetherAppContent(
         },
     ) {
         if (!uiState.isStartupRouteResolved) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(AetherBackground)
-            )
+            // Match the system splash while the initial destination is being resolved.
+            Box(Modifier.fillMaxSize().background(Color.White), contentAlignment = Alignment.Center) {
+                androidx.compose.foundation.Image(
+                    painter = androidx.compose.ui.res.painterResource(R.drawable.aether_splash_icon),
+                    contentDescription = null,
+                    modifier = Modifier.size(240.dp),
+                )
+            }
         } else {
             AnimatedContent(
                 targetState = uiState.currentScreen,
@@ -1952,7 +1955,7 @@ private fun MessageBubble(message: ChatMessage) {
             verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Text(
-                text = "Aether",
+                text = stringResource(R.string.app_name),
                 style = MaterialTheme.typography.labelLarge,
                 color = AetherOnSurfaceVariant,
             )

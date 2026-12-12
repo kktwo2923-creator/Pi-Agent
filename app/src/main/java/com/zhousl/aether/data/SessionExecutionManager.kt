@@ -2033,7 +2033,7 @@ class SessionExecutionManager(
                 runningVerb = "Reading",
                 completedVerb = "Read",
                 subject = formatAetherReasoningCategories(arguments),
-                fallback = "Aether settings",
+                fallback = "2Agent settings",
             )
 
             "aether_config_set" -> formatReasoningToolAction(
@@ -2041,7 +2041,7 @@ class SessionExecutionManager(
                 runningVerb = "Updating",
                 completedVerb = "Updated",
                 subject = arguments?.optString("category").orEmpty(),
-                fallback = "Aether settings",
+                fallback = "2Agent settings",
             )
 
             "aether_skill_manage" -> formatReasoningToolAction(

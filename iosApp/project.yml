@@ -80,7 +80,7 @@ targets:
         LSSupportsOpeningDocumentsInPlace: true
         NSAppTransportSecurity:
           NSAllowsLocalNetworking: true
-        NSLocalNetworkUsageDescription: Aether accesses local network services only when you connect a self-hosted AI provider.
+        NSLocalNetworkUsageDescription: 2Agent accesses local network services only when you connect a self-hosted AI provider.
         UISupportedInterfaceOrientations:
           - UIInterfaceOrientationPortrait
           - UIInterfaceOrientationLandscapeLeft
@@ -90,7 +90,10 @@ targets:
           - UIInterfaceOrientationPortraitUpsideDown
           - UIInterfaceOrientationLandscapeLeft
           - UIInterfaceOrientationLandscapeRight
-        UILaunchScreen: {}
+        CFBundleDisplayName: 2Agent
+        UILaunchScreen:
+          UIColorName: AgentCanvas
+          UIImageName: AgentLaunch
     dependencies:
       - target: AetherFileProvider
       - target: libarchive/libarchive
@@ -136,7 +139,7 @@ targets:
     info:
       path: FileProvider/Info.plist
       properties:
-        CFBundleDisplayName: Aether File Provider
+        CFBundleDisplayName: 2Agent File Provider
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         NSExtension:

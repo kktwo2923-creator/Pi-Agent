@@ -16,7 +16,7 @@ private final class AetherAppDelegate: NSObject, UIApplicationDelegate {
         IosNativeChatHost.shared.factory = NativeChatFactory.shared
         IosAnalytics.shared.setListener(listener: AetherAnalytics.shared)
         AetherRuntimeHost.shared.registerBackgroundExecution()
-        let domain = NSFileProviderDomain(identifier: NSFileProviderDomainIdentifier("com.baimoqilin.aether"), displayName: "Aether")
+        let domain = NSFileProviderDomain(identifier: NSFileProviderDomainIdentifier("com.baimoqilin.aether"), displayName: "2Agent")
         NSFileProviderManager.add(domain) { error in
             if let error = error as NSError? {
                 NSLog(
