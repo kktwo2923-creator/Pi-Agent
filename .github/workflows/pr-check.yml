@@ -144,6 +144,13 @@ jobs:
       - name: Test FreeHand bridge and workspace tools
         run: python3 -B -m unittest discover -s scripts/tests -p 'test_*.py' -v
 
+      - name: Cache Android test runtimes
+        uses: actions/cache@v5
+        with:
+          path: ~/.m2/repository/org/robolectric/android-all-instrumented
+          key: robolectric-${{ runner.os }}-${{ hashFiles('scripts/tests/prepare_robolectric.py') }}
+      - name: Verify Android test runtimes
+        run: python3 scripts/tests/prepare_robolectric.py
       - name: Test shared and Android code
         run: ./gradlew :shared:testDebugUnitTest :app:testDebugUnitTest --stacktrace
 
