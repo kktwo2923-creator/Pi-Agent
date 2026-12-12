@@ -26,196 +26,90 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextStyle
 import com.zhousl.aether.platform.LocalReduceMotion
-import kotlin.math.min
+import androidx.compose.runtime.SideEffect
+import kotlinx.coroutines.channels.Channel
 import kotlin.time.TimeSource
 
 internal const val StreamingSourceTag = "aether-markdown-source"
-private const val BatchWindowMillis = 64L
-private const val FenceHoldMillis = 240L
-internal const val StreamingFadeMillis = 400L
-private const val MaximumStaggerMillis = 160L
-
-internal data class StreamingRevealBatch(val range: IntRange, val startedAtMillis: Long) {
-    fun alpha(nowMillis: Long): Float {
-        val progress = ((nowMillis - startedAtMillis).toFloat() / StreamingFadeMillis).coerceIn(0f, 1f)
-        return progress * progress * (3f - 2f * progress)
-    }
-}
-
-/** Presentation buffering only: never changes the provider stream or persisted response. */
-internal class StreamingRevealTimeline(initialText: String = "") {
-    var source: String = initialText
-        private set
-    var visibleText: String = initialText
-        private set
-    var batches: List<StreamingRevealBatch> = emptyList()
-        private set
-    private var pendingSince: Long? = null
-    private var streaming = true
-
-    fun update(text: String, nowMillis: Long, isStreaming: Boolean = true) {
-        if (!text.startsWith(source)) {
-            // A retry/replacement must not reuse the previous response's source offsets.
-            visibleText = ""
-            batches = emptyList()
-            pendingSince = null
-        }
-        source = text
-        streaming = isStreaming
-        if (visibleText.length < source.length && pendingSince == null) pendingSince = nowMillis
-        advance(nowMillis)
-    }
-
-    fun advance(nowMillis: Long) {
-        batches = batches.filter { it.alpha(nowMillis) < 1f }
-        val pendingAt = pendingSince ?: return
-        if (streaming && nowMillis - pendingAt < BatchWindowMillis) return
-        val units = streamingRevealUnits(source)
-        val readyEnd = if (streaming && nowMillis - pendingAt < FenceHoldMillis) {
-            units.openFenceStart?.coerceAtLeast(visibleText.length) ?: source.length
-        } else source.length
-        val ranges = units.ranges.mapNotNull { range ->
-            val start = maxOf(visibleText.length, range.first)
-            val end = minOf(readyEnd, range.last + 1)
-            if (end > start) start until end else null
-        }
-        if (ranges.isEmpty()) return
-        val spacing = if (ranges.size < 2) 0L else min(45L, MaximumStaggerMillis / (ranges.size - 1))
-        batches = batches + ranges.mapIndexed { index, range ->
-            StreamingRevealBatch(range, nowMillis + index * spacing)
-        }
-        visibleText = source.substring(0, readyEnd)
-        pendingSince = if (readyEnd < source.length) pendingAt else null
-    }
-
-    fun alphaAt(sourceOffset: Int, nowMillis: Long): Float =
-        batches.firstOrNull { sourceOffset in it.range }?.alpha(nowMillis) ?: 1f
-
-    fun hasWork(): Boolean = pendingSince != null || batches.isNotEmpty()
-}
-
-internal data class StreamingRevealUnits(val ranges: List<IntRange>, val openFenceStart: Int?)
-
-/** Short phrases share an opacity; headings and fenced code are atomic presentation units. */
-internal fun streamingRevealUnits(text: String): StreamingRevealUnits {
-    val ranges = mutableListOf<IntRange>()
-    var offset = 0
-    var fenceStart: Int? = null
-    var fenceMarker = ""
-    for (line in text.splitToSequence('\n')) {
-        val end = min(text.length, offset + line.length + 1)
-        val trimmed = line.trimStart()
-        val markerChar = trimmed.firstOrNull()
-        val markerLength = if (markerChar == '`' || markerChar == '~') trimmed.takeWhile { it == markerChar }.length else 0
-        if (fenceStart != null) {
-            if (trimmed.startsWith(fenceMarker) && trimmed.all { it == fenceMarker[0] || it.isWhitespace() }) {
-                ranges += fenceStart until end
-                fenceStart = null
-            }
-        } else if (markerLength >= 3) {
-            fenceStart = offset
-            fenceMarker = trimmed.take(markerLength)
-        } else if (trimmed.startsWith('#')) {
-            if (end > offset) ranges += offset until end
-        } else {
-            var start = offset
-            var index = offset
-            while (index < end) {
-                val char = text[index]
-                val next = text.getOrNull(index + 1)
-                val canSplit = next == null || (!next.isLowSurrogate() &&
-                    next.category !in listOf(CharCategory.NON_SPACING_MARK, CharCategory.COMBINING_SPACING_MARK, CharCategory.ENCLOSING_MARK) &&
-                    next != '\u200D' && char != '\u200D')
-                val boundary = char in "，。！？；：、,.!?;:\n" ||
-                    (index - start >= 27 && (char.isWhitespace() || char.code in 0x2E80..0x9FFF))
-                if (canSplit && boundary) {
-                    ranges += start..index
-                    start = index + 1
-                }
-                index++
-            }
-            if (start < end) ranges += start until end
-        }
-        offset = end
-    }
-    fenceStart?.let { ranges += it until text.length }
-    return StreamingRevealUnits(ranges, fenceStart)
-}
 
 @Stable
-private class StreamingRevealState(initialText: String) {
-    val timeline = StreamingRevealTimeline(initialText)
-    var text by mutableStateOf(initialText)
+private class StreamingRevealState(seed: String) {
+    val timeline = StreamingRevealTimeline(seed)
+    val signals = Channel<Unit>(Channel.CONFLATED)
+    var text by mutableStateOf(seed)
     var frameMillis by mutableLongStateOf(0L)
     var batches by mutableStateOf(emptyList<StreamingRevealBatch>())
     private val epoch = TimeSource.Monotonic.markNow()
-    fun nowMillis(): Long = epoch.elapsedNow().inWholeMilliseconds
-    fun tick(nowMillis: Long) {
-        timeline.advance(nowMillis)
+    private fun now() = epoch.elapsedNow().inWholeMilliseconds
+
+    fun accept(value: String) {
+        if (timeline.source == value) return
+        val time = now()
+        timeline.update(value, time)
+        publish(time)
+        signals.trySend(Unit)
+    }
+
+    private fun publish(time: Long) {
         text = timeline.visibleText
         batches = timeline.batches
-        frameMillis = nowMillis
+        frameMillis = time
+    }
+
+    // One driver per live block. A burst updates the pending value, not the lifetime of the frame loop.
+    suspend fun drive() {
+        while (true) {
+            signals.receive()
+            while (timeline.hasWork()) {
+                val wait = timeline.delayUntilWork(now())
+                if (wait > 0) {
+                    // A structural flush or fresh word can arrive while a long document is idle.
+                    kotlinx.coroutines.withTimeoutOrNull(wait) { signals.receive() }
+                } else withFrameMillis { }
+                val time = now()
+                timeline.advance(time)
+                publish(time)
+            }
+        }
     }
 }
 
 private val LocalStreamingReveal = compositionLocalOf<StreamingRevealState?> { null }
+private val LocalStreamPrefixes = compositionLocalOf<StreamPrefixCache?> { null }
 
-// Android replaces its pending lazy-list item with a saved message on completion.
-// Retain only recent active presentations, scoped to this conversation, across that handoff.
-private class StreamingRevealStore {
-    val states = mutableListOf<StreamingRevealState>()
-    fun register(state: StreamingRevealState) {
-        states += state
-        if (states.size > 16) states.removeAt(0)
-    }
-    fun take(source: String): StreamingRevealState? {
-        val state = states.lastOrNull {
-            it.timeline.source == source && it.timeline.hasWork() &&
-                it.nowMillis() - it.frameMillis < StreamingFadeMillis + MaximumStaggerMillis
-        } ?: return null
-        states.remove(state)
-        return state
-    }
-}
-private val LocalStreamingRevealStore = compositionLocalOf<StreamingRevealStore?> { null }
+@Composable
+internal fun isLiveStreamPresentation(): Boolean = LocalStreamingReveal.current != null
 
 @Composable
 fun StreamingRevealHost(conversationKey: String, content: @Composable () -> Unit) {
-    val store = remember(conversationKey) { StreamingRevealStore() }
-    CompositionLocalProvider(LocalStreamingRevealStore provides store, content = content)
+    val prefixes = remember(conversationKey) { StreamPrefixCache() }
+    CompositionLocalProvider(LocalStreamPrefixes provides prefixes, content = content)
 }
 
-/** Frame ticks are read only by drawing/layer code, not Markdown parsing or text layout. */
 @Composable
 fun StreamingRevealContent(
     source: String,
     isStreaming: Boolean = true,
+    streamKey: String = "",
     content: @Composable (String) -> Unit,
 ) {
-    if (!isStreaming && LocalStreamingReveal.current != null) {
+    // MarkdownContent is also used inside the live stream. Keep the outer drawing context intact.
+    if (!isStreaming || LocalReduceMotion.current) {
         content(source)
         return
     }
     val normalized = remember(source) { source.replace("\r\n", "\n") }
-    val reduceMotion = LocalReduceMotion.current
-    val store = LocalStreamingRevealStore.current
-    val state = remember {
-        (if (!isStreaming) store?.take(normalized) else null)
-            ?: StreamingRevealState(if (isStreaming && !reduceMotion) "" else normalized).also {
-                if (isStreaming) store?.register(it)
-            }
+    val cache = LocalStreamPrefixes.current
+    val state = remember(streamKey, cache) {
+        StreamingRevealState(cache?.seed(streamKey, normalized).orEmpty())
     }
-    LaunchedEffect(normalized, isStreaming, reduceMotion) {
-        if (!reduceMotion) {
-            val now = state.nowMillis()
-            state.timeline.update(normalized, now, isStreaming)
-            state.tick(now)
-            while (state.timeline.hasWork()) withFrameMillis { state.tick(state.nowMillis()) }
-        }
+    val displayed = state.text
+    SideEffect {
+        cache?.remember(streamKey, displayed)
+        state.accept(normalized)
     }
-    CompositionLocalProvider(LocalStreamingReveal provides state.takeUnless { reduceMotion }) {
-        content(if (reduceMotion) normalized else state.text)
-    }
+    LaunchedEffect(state) { state.drive() }
+    CompositionLocalProvider(LocalStreamingReveal provides state) { content(displayed) }
 }
 
 /** Source mappings survive removal of Markdown delimiters and link destinations. */
@@ -242,6 +136,36 @@ internal fun streamingDisplayRanges(text: AnnotatedString, sourceRange: IntRange
     return ranges
 }
 
+// Walk sorted source spans and sorted append batches once, not once per word.
+internal fun streamingMasks(
+    text: AnnotatedString,
+    active: List<StreamingRevealBatch>,
+): List<Pair<StreamingRevealBatch, IntRange>> {
+    if (active.isEmpty()) return emptyList()
+    val masks = mutableListOf<Pair<StreamingRevealBatch, IntRange>>()
+    var cursor = 0
+    var previousStart = -1
+    for (span in text.getStringAnnotations(StreamingSourceTag, 0, text.length)) {
+        val start = span.item.toIntOrNull() ?: continue
+        if (start < previousStart) cursor = 0
+        previousStart = start
+        val end = start + span.end - span.start
+        while (cursor < active.size && active[cursor].range.last < start) cursor++
+        var i = cursor
+        while (i < active.size && active[i].range.first < end) {
+            val word = active[i++]
+            val from = span.start + maxOf(start, word.range.first) - start
+            val to = span.start + minOf(end, word.range.last + 1) - start
+            if (from >= to) continue
+            val prior = masks.lastOrNull()
+            if (prior != null && prior.first == word && prior.second.last + 1 == from) {
+                masks[masks.lastIndex] = word to (prior.second.first until to)
+            } else masks.add(word to (from until to))
+        }
+    }
+    return masks
+}
+
 @Composable
 fun RevealingMarkdownText(
     text: AnnotatedString,
@@ -253,16 +177,18 @@ fun RevealingMarkdownText(
     var layout by remember { mutableStateOf<TextLayoutResult?>(null) }
     val paint = remember { Paint() }
     val maskRanges = remember(text, state?.batches) {
-        state?.batches.orEmpty().flatMap { batch ->
-            streamingDisplayRanges(text, batch.range).map { batch to it }
-        }
+        val active = state?.batches.orEmpty()
+        if (active.isEmpty()) emptyList() else streamingMasks(text, active)
     }
     val maskCache = remember(text, maskRanges) { StreamingTextMaskCache() }
     val revealModifier = if (state == null || maskRanges.isEmpty()) modifier else modifier.drawWithContent {
         val now = state.frameMillis
         if (maskRanges.none { it.first.alpha(now) < 1f }) {
             drawContent()
-        } else if (layout?.layoutInput?.text == text) {
+        } else if (layout?.layoutInput?.text != text) {
+            // A stale layout must not hide a complete frame while Markdown reflows.
+            drawContent()
+        } else {
             val masks = maskCache.paths(requireNotNull(layout), maskRanges)
             // Mask alpha, preserving link colors, bold text, code backgrounds and selection.
             drawIntoCanvas { it.saveLayer(Rect(0f, 0f, size.width, size.height), paint) }

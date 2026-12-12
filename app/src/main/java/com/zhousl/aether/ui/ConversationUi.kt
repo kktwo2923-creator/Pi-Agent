@@ -111,8 +111,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
-import androidx.compose.runtime.withFrameNanos
 import androidx.compose.runtime.key
 import androidx.compose.runtime.produceState
 import androidx.compose.ui.Alignment
@@ -197,7 +195,6 @@ import com.zhousl.aether.ui.theme.AetherSurfaceHigh
 import com.zhousl.aether.ui.theme.AetherSurfaceHigher
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.collect
-import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.delay
 import kotlin.math.roundToInt
@@ -440,7 +437,6 @@ fun ConversationScreen(
     var shouldAutoFollow by rememberSaveable(conversationStateKey) { mutableStateOf(true) }
     var topBarBodyHeightPx by remember { mutableIntStateOf(0) }
     var composerBodyHeightPx by remember { mutableIntStateOf(0) }
-    var pendingGenerationHeightPx by remember { mutableIntStateOf(0) }
     var composerFocused by remember { mutableStateOf(false) }
     val density = LocalDensity.current
     val fallbackTopBarBodyHeight = with(density) {
@@ -460,7 +456,6 @@ fun ConversationScreen(
         animationSpec = tween(durationMillis = 260, easing = ChatGptMotionEasing),
         label = "conversation_empty_ime_bottom",
     )
-    val animatedImeBottomPx = with(density) { animatedImeBottom.roundToPx() }
     val conversationScrollConnection = remember(listState) {
         object : NestedScrollConnection {
             override fun onPostScroll(
@@ -481,114 +476,7 @@ fun ConversationScreen(
         }
     }
 
-    suspend fun scrollToConversationBottom() {
-        val lastItemIndex = listState.layoutInfo.totalItemsCount - 1
-        if (lastItemIndex >= 0) {
-            listState.scrollToItem(lastItemIndex)
-        }
-    }
-
-    LaunchedEffect(listState, shouldAutoFollow, animatedImeBottomPx, composerBodyHeightPx) {
-        if (!shouldAutoFollow) return@LaunchedEffect
-        snapshotFlow {
-            val layoutInfo = listState.layoutInfo
-            val lastVisibleItem = layoutInfo.visibleItemsInfo.lastOrNull()
-            listOf(
-                layoutInfo.totalItemsCount,
-                lastVisibleItem?.index ?: -1,
-                lastVisibleItem?.offset ?: 0,
-                lastVisibleItem?.size ?: 0,
-            )
-        }
-            .distinctUntilChanged()
-            .collect {
-                if (
-                    shouldAutoFollow &&
-                    !listState.isScrollInProgress &&
-                    listState.layoutInfo.totalItemsCount > 0
-                ) {
-                    scrollToConversationBottom()
-                }
-            }
-    }
-    val autoFollowContentKey = remember(
-        conversationItems,
-        pendingInputs,
-        pendingResponseBlocks,
-        pendingAssistantText,
-        pendingToolInvocations,
-        pendingStatusText,
-        pendingStatusDetail,
-        isCompacting,
-        isSending,
-    ) {
-        buildString {
-            append(conversationItems.lastOrNull()?.key.orEmpty())
-            append('|')
-            append(pendingInputs.joinToString("|") { "${it.id}:${it.preview.length}:${it.attachmentCount}" })
-            append('|')
-            append(
-                pendingResponseBlocks.joinToString("|") { block ->
-                    when (block) {
-                        is AssistantResponseBlock.Text -> "${block.id}:text:${block.text.length}"
-                        is AssistantResponseBlock.ToolGroup -> block.toolInvocations.joinToString(
-                            prefix = "${block.id}:tools:",
-                            separator = ",",
-                        ) { invocation ->
-                            "${invocation.id}:${invocation.isRunning}:${invocation.outputJson.length}"
-                        }
-                        is AssistantResponseBlock.Reasoning -> buildString {
-                            append("${block.id}:reasoning:")
-                            append(block.trace.rawText.length)
-                            append(':')
-                            append(block.trace.latestStatusText.length)
-                            append(':')
-                            append(block.trace.completedAtMillis ?: 0L)
-                            append(':')
-                            append(block.trace.chunks.joinToString(",") { chunk ->
-                                "${chunk.id}:${chunk.title.length}:${chunk.detail.length}:${chunk.isPending}:${chunk.timelineOrder}"
-                            })
-                            append(':')
-                            append(block.trace.toolInvocations.joinToString(",") { invocation ->
-                                "${invocation.id}:${invocation.isRunning}:${invocation.outputJson.length}:${invocation.startedAtMillis}:${invocation.completedAtMillis ?: 0L}:${invocation.timelineOrder}"
-                            })
-                        }
-                        is AssistantResponseBlock.Status ->
-                            "${block.id}:status:${block.text}:${block.detail}"
-                    }
-                }
-            )
-            append('|')
-            append(pendingAssistantText.length)
-            append('|')
-            append(
-                pendingToolInvocations.joinToString("|") { invocation ->
-                    "${invocation.id}:${invocation.isRunning}:${invocation.outputJson.length}"
-                }
-            )
-            append('|')
-            append(pendingStatusText)
-            append('|')
-            append(pendingStatusDetail)
-            append('|')
-            append(isCompacting)
-            append('|')
-            append(isSending)
-        }
-    }
-    LaunchedEffect(
-        autoFollowContentKey,
-        pendingGenerationHeightPx,
-        animatedImeBottomPx,
-        composerBodyHeightPx,
-        shouldAutoFollow,
-    ) {
-        if (!shouldAutoFollow || listState.layoutInfo.totalItemsCount == 0) return@LaunchedEffect
-        withFrameNanos { }
-        if (shouldAutoFollow && !listState.isScrollInProgress) {
-            scrollToConversationBottom()
-        }
-    }
+    FollowStreamEnd(listState, shouldAutoFollow)
 
     Scaffold(
         modifier = Modifier.fillMaxSize(),
@@ -717,8 +605,7 @@ fun ConversationScreen(
                             Column(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .onSizeChanged { pendingGenerationHeightPx = it.height }
-                                    .animateContentSize(),
+                                    .streamGrowth(shouldAutoFollow && isSending),
                                 verticalArrangement = Arrangement.spacedBy(10.dp),
                             ) {
                                 PendingAssistantTimeline(
@@ -830,7 +717,7 @@ fun ConversationScreen(
                 onDismissTermuxSetupNotice = onDismissTermuxSetupNotice,
                 onDismissStarterPromptHint = onDismissStarterPromptHint,
                 onFocusChanged = { composerFocused = it },
-                onSend = onSend,
+                onSend = { shouldAutoFollow = true; onSend() },
                 onQueueFollowUp = onQueueFollowUp,
                 onSteerFollowUp = onSteerFollowUp,
             )
@@ -854,6 +741,12 @@ fun ConversationScreen(
                 },
             )
 
+            if (!shouldAutoFollow && messages.isNotEmpty()) {
+                StreamLatestButton(Modifier.align(Alignment.BottomCenter)
+                    .padding(bottom = composerBodyHeight + animatedImeBottom + 8.dp)) {
+                    shouldAutoFollow = true
+                }
+            }
             previewAttachment?.let { attachment ->
                 AttachmentPreviewDialog(
                     attachment = attachment,
@@ -866,12 +759,7 @@ fun ConversationScreen(
 }
 
 private fun LazyListState.isAtConversationBottom(): Boolean {
-    val layoutInfo = layoutInfo
-    if (layoutInfo.totalItemsCount == 0) return true
-    val lastVisibleItem = layoutInfo.visibleItemsInfo.lastOrNull() ?: return true
-    val isLastItemVisible = lastVisibleItem.index == layoutInfo.totalItemsCount - 1
-    val distanceFromBottom = layoutInfo.viewportEndOffset - (lastVisibleItem.offset + lastVisibleItem.size)
-    return isLastItemVisible && distanceFromBottom >= -32
+    return !canScrollForward
 }
 
 @Composable
@@ -1736,20 +1624,23 @@ private fun PendingAssistantTimeline(
                     onDetachSurface = onDetachAgentModePreviewSurface,
                 )
             }
-            PendingAssistantTimelineBlock(
-                block = block,
-                index = index,
-                isLastBlock = index == blocks.lastIndex,
-                agentModePreviewVisible = false,
-                workspaceDirectory = workspaceDirectory,
-                allowRootImageRead = allowRootImageRead,
-                onOpenLink = onOpenLink,
-                pendingToolInvocationStateKey = pendingToolInvocationStateKey,
-                agentModeSelected = agentModeSelected,
-                agentModeDisplayState = agentModeDisplayState,
-                onAttachAgentModePreviewSurface = onAttachAgentModePreviewSurface,
-                onDetachAgentModePreviewSurface = onDetachAgentModePreviewSurface,
-            )
+            key(block.id) {
+                PendingAssistantTimelineBlock(
+                    block = block,
+                    index = index,
+                    isLastBlock = index == blocks.lastIndex,
+                    agentModePreviewVisible = false,
+                    workspaceDirectory = workspaceDirectory,
+                    allowRootImageRead = allowRootImageRead,
+                    onOpenLink = onOpenLink,
+                    pendingToolInvocationStateKey = pendingToolInvocationStateKey,
+                    turnStartedAtMillis = activeTurnStartedAtMillis,
+                    agentModeSelected = agentModeSelected,
+                    agentModeDisplayState = agentModeDisplayState,
+                    onAttachAgentModePreviewSurface = onAttachAgentModePreviewSurface,
+                    onDetachAgentModePreviewSurface = onDetachAgentModePreviewSurface,
+                )
+            }
         }
     }
 }
@@ -1757,6 +1648,7 @@ private fun PendingAssistantTimeline(
 @Composable
 private fun PendingAssistantTimelineBlock(
     block: AssistantResponseBlock,
+    turnStartedAtMillis: Long?,
     index: Int,
     isLastBlock: Boolean,
     agentModePreviewVisible: Boolean,
@@ -1774,6 +1666,8 @@ private fun PendingAssistantTimelineBlock(
             if (!agentModePreviewVisible) {
                 PendingAssistantResponseBlock(
                     text = block.text,
+                    isStreaming = isLastBlock,
+                    streamKey = "$turnStartedAtMillis/${block.id}",
                     workspaceDirectory = workspaceDirectory,
                     allowRootImageRead = allowRootImageRead,
                     onOpenLink = onOpenLink,

@@ -218,7 +218,7 @@ private fun MarkdownContentBody(
     fadeSpan: MarkdownFadeSpan?,
 ) {
     val normalizedMarkdown = remember(markdown) { markdown.replace("\r\n", "\n") }
-    val blocks = remember(normalizedMarkdown) { parseMarkdown(normalizedMarkdown) }
+    val blocks = rememberStreamMarkdown(normalizedMarkdown, parse = ::parseMarkdownAt)
 
     SelectionContainer {
         Column(
@@ -1237,8 +1237,10 @@ private sealed interface MarkdownBlock {
     data object Rule : MarkdownBlock
 }
 
-private fun parseMarkdown(markdown: String): List<MarkdownBlock> {
-    val lines = splitMarkdownLines(markdown)
+private fun parseMarkdown(markdown: String): List<MarkdownBlock> = parseMarkdownAt(markdown, 0)
+
+private fun parseMarkdownAt(markdown: String, sourceOffset: Int): List<MarkdownBlock> {
+    val lines = splitMarkdownLines(markdown, sourceOffset)
     val blocks = mutableListOf<MarkdownBlock>()
     var index = 0
 
@@ -1458,14 +1460,14 @@ private fun parseMarkdown(markdown: String): List<MarkdownBlock> {
     return blocks
 }
 
-private fun splitMarkdownLines(markdown: String): List<MarkdownLine> {
+private fun splitMarkdownLines(markdown: String, sourceOffset: Int): List<MarkdownLine> {
     val lines = mutableListOf<MarkdownLine>()
     var start = 0
     for (index in 0..markdown.length) {
         if (index == markdown.length || markdown[index] == '\n') {
             lines += MarkdownLine(
                 text = markdown.substring(start, index),
-                startOffset = start,
+                startOffset = sourceOffset + start,
             )
             start = index + 1
         }

@@ -6081,7 +6081,6 @@ private fun SharedChatScreen(
     val composerBodyHeight = with(density) {
         if (composerBodyHeightPx > 0) composerBodyHeightPx.toDp() else 112.dp
     }
-    val imeBottom = with(density) { WindowInsets.ime.getBottom(this).toDp() }
     // Both walk the whole message list. `messages` is the session's
     // SnapshotStateList, whose reference never changes, so a plain
     // remember(messages) would freeze these values; derivedStateOf re-runs
@@ -6127,65 +6126,6 @@ private fun SharedChatScreen(
                     null -> Unit
                 }
             }.onFailure { onTransientMessage(attachmentPreviewFailedMessage) }
-        }
-    }
-    val conversationContentKey = remember(
-        visibleMessages,
-        pendingTurns,
-        streamingStatus,
-        browserDisplayState.lastUpdatedMillis,
-    ) {
-        buildString {
-            visibleMessages.forEach { message ->
-                append(message.id)
-                append(':')
-                append(message.text.length)
-                append(':')
-                append(message.reasoningText.length)
-                append(':')
-                append(message.status)
-                append(':')
-                append(message.statusDetail)
-                append(':')
-                append(message.isStreaming)
-                message.tools.forEach { tool ->
-                    append('|')
-                    append(tool.id)
-                    append(':')
-                    append(tool.summary.length)
-                    append(':')
-                    append(tool.output.length)
-                    append(':')
-                    append(tool.isRunning)
-                }
-                message.responseBlocks.filterIsInstance<SharedAssistantResponseBlock.Reasoning>()
-                    .forEach { block ->
-                        append("|reasoning:")
-                        append(block.id)
-                        append(':')
-                        append(block.trace.rawText.length)
-                        append(':')
-                        append(block.trace.latestStatusText.length)
-                        append(':')
-                        append(block.trace.chunks.size)
-                        append(':')
-                        append(block.trace.toolInvocations.size)
-                        append(':')
-                        append(block.trace.completedAtMillis ?: 0L)
-                    }
-            }
-            pendingTurns.forEach { pending ->
-                append("|pending:")
-                append(pending.id)
-                append(':')
-                append(pending.text.length)
-                append(':')
-                append(pending.attachments.size)
-            }
-            append("|status:")
-            append(streamingStatus)
-            append("|browser:")
-            append(browserDisplayState.lastUpdatedMillis)
         }
     }
     val conversationScrollConnection = remember(listState, maxEdgeBouncePx) {
@@ -6239,37 +6179,7 @@ private fun SharedChatScreen(
             )
         }
     }
-    suspend fun scrollToBottom() {
-        val lastIndex = listState.layoutInfo.totalItemsCount - 1
-        if (lastIndex >= 0) listState.scrollToItem(lastIndex)
-    }
-    LaunchedEffect(listState, shouldAutoFollow) {
-        if (!shouldAutoFollow) return@LaunchedEffect
-        snapshotFlow {
-            val layout = listState.layoutInfo
-            val lastVisible = layout.visibleItemsInfo.lastOrNull()
-            listOf(
-                layout.totalItemsCount,
-                lastVisible?.index ?: -1,
-                lastVisible?.offset ?: 0,
-                lastVisible?.size ?: 0,
-            )
-        }.distinctUntilChanged().collect {
-            if (shouldAutoFollow && !listState.isScrollInProgress) scrollToBottom()
-        }
-    }
-    LaunchedEffect(
-        conversationContentKey,
-        topBarBodyHeightPx,
-        composerBodyHeightPx,
-        imeBottom,
-        shouldAutoFollow,
-    ) {
-        if (shouldAutoFollow) {
-            kotlinx.coroutines.yield()
-            if (!listState.isScrollInProgress) scrollToBottom()
-        }
-    }
+    FollowStreamEnd(listState, shouldAutoFollow)
     IosConversationWorkspace(
         isDuo = isDuo,
         useNativeSidebar = useNativeSidebar,
@@ -6341,6 +6251,7 @@ private fun SharedChatScreen(
                         ),
                     )
                 } else {
+                    StreamingRevealHost(conversationKey = selectedSessionId) {
                     LazyColumn(
                         state = listState,
                         modifier = Modifier.fillMaxSize()
@@ -6512,6 +6423,8 @@ private fun SharedChatScreen(
                         item {
                             SharedAetherExtensionSlot(SharedExtensionSlotChatListEnd)
                         }
+                        item(key = "shared-chat-end-anchor") { Spacer(Modifier.height(1.dp)) }
+                    }
                     }
                 }
                 ConversationTopBar(
@@ -6564,6 +6477,7 @@ private fun SharedChatScreen(
                     composerState = composerState,
                     onValueChange = onInputChanged,
                     onSend = { attachments ->
+                        shouldAutoFollow = true
                         onSend(attachments)
                         dismissKeyboard()
                     },
@@ -6613,6 +6527,11 @@ private fun SharedChatScreen(
                         }
                     },
                 )
+                if (!shouldAutoFollow && visibleMessages.isNotEmpty()) {
+                    StreamLatestButton(Modifier.align(Alignment.BottomCenter).padding(bottom = composerBodyHeight + 8.dp)) {
+                        shouldAutoFollow = true
+                    }
+                }
                 previewAttachment?.let { attachment ->
                     SharedAttachmentPreviewDialog(
                         attachment = attachment,
@@ -6670,12 +6589,7 @@ private fun SharedAdaptiveConversationLayout(
 }
 
 private fun LazyListState.isAtSharedConversationBottom(): Boolean {
-    val layout = layoutInfo
-    if (layout.totalItemsCount == 0) return true
-    val lastVisible = layout.visibleItemsInfo.lastOrNull() ?: return true
-    val isLastVisible = lastVisible.index == layout.totalItemsCount - 1
-    val distanceFromBottom = layout.viewportEndOffset - (lastVisible.offset + lastVisible.size)
-    return isLastVisible && distanceFromBottom >= -32
+    return !canScrollForward
 }
 
 private data class SharedConversationTimelineTarget(

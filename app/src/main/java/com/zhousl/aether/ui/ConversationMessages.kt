@@ -1874,6 +1874,8 @@ private fun ToolInvocationAnimatedCard(
 @Composable
 fun PendingAssistantResponseBlock(
     text: String,
+    isStreaming: Boolean,
+    streamKey: String,
     workspaceDirectory: String?,
     allowRootImageRead: Boolean = false,
     onOpenLink: (String) -> Unit,
@@ -1884,6 +1886,8 @@ fun PendingAssistantResponseBlock(
     ) {
         StreamingMarkdownContent(
             markdown = text,
+            isStreaming = isStreaming,
+            streamKey = streamKey,
             workspaceDirectory = workspaceDirectory,
             allowRootImageRead = allowRootImageRead,
             onLinkClick = onOpenLink,
@@ -1897,8 +1901,10 @@ fun StreamingMarkdownContent(
     workspaceDirectory: String?,
     allowRootImageRead: Boolean,
     onLinkClick: (String) -> Unit,
+    isStreaming: Boolean = true,
+    streamKey: String = "",
 ) {
-    StreamingRevealContent(source = markdown) { visibleMarkdown ->
+    StreamingRevealContent(source = markdown, isStreaming = isStreaming, streamKey = streamKey) { visibleMarkdown ->
         MarkdownContent(
             markdown = visibleMarkdown,
             modifier = Modifier.fillMaxWidth(),
@@ -1990,7 +1996,7 @@ fun ReasoningTraceStatus(
                 color = AetherOnSurfaceVariant,
             )
 
-            statusText.isNotBlank() -> ReasoningTypewriterText(
+            statusText.isNotBlank() -> ReasoningStatusText(
                 text = statusText,
                 styleColor = AetherOnSurfaceVariant,
             )
@@ -2026,30 +2032,11 @@ fun ReasoningTraceStatus(
 }
 
 @Composable
-private fun ReasoningTypewriterText(
+private fun ReasoningStatusText(
     text: String,
     styleColor: Color,
 ) {
-    var rendered by remember(text) { mutableStateOf("") }
-    LaunchedEffect(text) {
-        if (text.isBlank()) {
-            rendered = ""
-            return@LaunchedEffect
-        }
-        if (!text.startsWith(rendered)) {
-            rendered = ""
-        }
-        while (rendered.length < text.length) {
-            val nextEnd = (rendered.length + 3).coerceAtMost(text.length)
-            rendered = text.substring(0, nextEnd)
-            delay(18)
-        }
-    }
-    Text(
-        text = rendered.ifBlank { text },
-        style = MaterialTheme.typography.bodyMedium,
-        color = styleColor,
-    )
+    Text(text = text, style = MaterialTheme.typography.bodyMedium, color = styleColor)
 }
 
 @Composable

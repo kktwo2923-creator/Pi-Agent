@@ -318,6 +318,21 @@ class MarkdownRendererTest {
         assertEquals(SafeMaxMarkdownDimensionDp, image.layout.maxHeightDp)
     }
 
+    @Test fun incrementalBlocksMatchWholeDocumentAfterEachDelta() {
+        val method = Class.forName("com.zhousl.aether.ui.MarkdownRendererKt")
+            .getDeclaredMethod("parseMarkdownAt", String::class.java, Int::class.javaPrimitiveType)
+            .apply { isAccessible = true }
+        var cache = StreamMarkdown<Any?>()
+        var body = ""
+        for (piece in listOf("# 标题\n\n", "正文 **Bo", "ld**\n\n- one\n- two\n\n", "```kt\n",
+            "val x = 2\n\n", "println(x)\n```\n\n", "|a|b|\n|---|---|\n", "|1|2|\n\n",
+            "\\[\na\n\n", "b\n\\]\n\n", "[report](/workspace/report.pdf)")) {
+            body += piece
+            cache = cache.next(body) { fragment, offset -> method.invoke(null, fragment, offset) as List<*> }
+            assertEquals(parseMarkdownBlocks(body), cache.blocks)
+        }
+    }
+
     private fun parseMarkdownBlocks(markdown: String): List<*> {
         val method = Class.forName("com.zhousl.aether.ui.MarkdownRendererKt")
             .getDeclaredMethod("parseMarkdown", String::class.java)

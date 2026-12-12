@@ -129,9 +129,7 @@ internal fun SharedMarkdownTextContent(
     fadeSpan: SharedMarkdownFadeSpan? = null,
 ) {
     val normalizedMarkdown = remember(markdown) { markdown.replace("\r\n", "\n") }
-    val blocks = remember(normalizedMarkdown, sourceOffset) {
-        parseSharedMarkdownTextBlocks(normalizedMarkdown, sourceOffset)
-    }
+    val blocks = rememberStreamMarkdown(normalizedMarkdown, sourceOffset, ::parseSharedMarkdownTextBlocks)
     Column(
         modifier = modifier,
         verticalArrangement = Arrangement.spacedBy(14.dp),

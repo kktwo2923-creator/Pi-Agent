@@ -1367,6 +1367,7 @@ internal fun SharedConversationMessage(
                     }
                     if (finalTextBlockIndex < 0 && message.text.isNotBlank()) {
                         SharedAssistantTextContent(
+                            streamKey = message.id,
                             text = message.text,
                             isError = message.isError,
                             isStreaming = message.isStreaming,
@@ -1376,6 +1377,7 @@ internal fun SharedConversationMessage(
                     }
                 } else if (shouldFoldWork) {
                     SharedAssistantTextContent(
+                        streamKey = message.id,
                         text = message.text,
                         isError = message.isError,
                         isStreaming = message.isStreaming,
@@ -1386,6 +1388,7 @@ internal fun SharedConversationMessage(
                     SharedFallbackAssistantWorkContent(message, metrics, onOpenLink)
                     if (message.text.isNotBlank()) {
                         SharedAssistantTextContent(
+                            streamKey = message.id,
                             text = message.text,
                             isError = message.isError,
                             isStreaming = message.isStreaming,
@@ -1476,7 +1479,8 @@ private fun SharedAssistantResponseBlockContent(
         is SharedAssistantResponseBlock.Text -> SharedAssistantTextContent(
             text = block.text,
             isError = message.isError,
-            isStreaming = message.isStreaming,
+            isStreaming = message.isStreaming && block.id == message.responseBlocks.lastOrNull()?.id,
+            streamKey = "${message.id}/${block.id}",
             runtime = runtime,
             onOpenLink = onOpenLink,
         )
@@ -1525,6 +1529,7 @@ private fun SharedFallbackAssistantWorkContent(
 @Composable
 private fun SharedAssistantTextContent(
     text: String,
+    streamKey: String = "",
     isError: Boolean,
     isStreaming: Boolean,
     runtime: MultiplatformLocalRuntime?,
@@ -1537,6 +1542,7 @@ private fun SharedAssistantTextContent(
         SelectionContainer {
             SharedStreamingMarkdownContent(
                 content = text,
+                streamKey = streamKey,
                 runtime = runtime,
                 onOpenLink = onOpenLink,
                 isStreaming = isStreaming,
@@ -1551,13 +1557,14 @@ private fun SharedStreamingMarkdownContent(
     runtime: MultiplatformLocalRuntime?,
     onOpenLink: (String) -> Unit,
     isStreaming: Boolean = true,
+    streamKey: String = "",
 ) {
-    StreamingRevealContent(source = content, isStreaming = isStreaming) { visibleMarkdown ->
+    StreamingRevealContent(source = content, isStreaming = isStreaming, streamKey = streamKey) { visibleMarkdown ->
         SharedMarkdownContent(
             content = visibleMarkdown,
             runtime = runtime,
             onOpenLink = onOpenLink,
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier.fillMaxWidth().streamGrowth(isStreaming),
         )
     }
 }
@@ -2137,7 +2144,7 @@ private fun SharedReasoningStatus(
                 style = MaterialTheme.typography.bodyMedium,
                 color = AetherOnSurfaceVariant,
             )
-            statusText.isNotBlank() -> SharedReasoningTypewriterText(statusText)
+            statusText.isNotBlank() -> SharedReasoningStatusText(statusText)
             else -> SharedReasoningShimmerText(stringResource(Res.string.chat_thinking))
         }
     }
@@ -2766,20 +2773,8 @@ private fun SharedReasoningTimelineGlyph(
 }
 
 @Composable
-private fun SharedReasoningTypewriterText(text: String) {
-    var rendered by remember(text) { mutableStateOf("") }
-    LaunchedEffect(text) {
-        if (!text.startsWith(rendered)) rendered = ""
-        while (rendered.length < text.length) {
-            rendered = text.substring(0, (rendered.length + 3).coerceAtMost(text.length))
-            delay(18)
-        }
-    }
-    Text(
-        rendered.ifBlank { text },
-        style = MaterialTheme.typography.bodyMedium,
-        color = AetherOnSurfaceVariant,
-    )
+private fun SharedReasoningStatusText(text: String) {
+    Text(text, style = MaterialTheme.typography.bodyMedium, color = AetherOnSurfaceVariant)
 }
 
 @Composable
