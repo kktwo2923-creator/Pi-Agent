@@ -157,6 +157,7 @@ private class FreeHandFakeRuntime(
     var lastSpec: RuntimeProcessSpec? = null
 
     override suspend fun isReady() = ready
+    override suspend fun initialize(onProgress: (RuntimeSetupProgress) -> Unit) = Unit
     override suspend fun startProcess(spec: RuntimeProcessSpec): RuntimeProcess {
         startCount++
         lastSpec = spec
