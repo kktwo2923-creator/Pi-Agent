@@ -48,7 +48,7 @@ internal fun alpinePreviewKind(name: String, prefix: ByteArray): AlpinePreviewKi
     val imageExtensions = setOf("png", "jpg", "jpeg", "gif", "webp", "bmp", "heic", "heif", "avif", "svg", "ico", "tif", "tiff")
     if (extension in imageExtensions || header.startsWith("\u0089PNG") || header.startsWith("GIF8") ||
         (prefix.size >= 3 && prefix[0] == 0xff.toByte() && prefix[1] == 0xd8.toByte() && prefix[2] == 0xff.toByte()) ||
-        (header.startsWith("RIFF") && header.substring(8).startsWith("WEBP"))) return AlpinePreviewKind.Image
+        (header.startsWith("RIFF") && header.startsWith("WEBP", 8))) return AlpinePreviewKind.Image
     if (extension in setOf("mp4", "m4v", "mov", "webm", "3gp", "mp3", "m4a", "aac", "wav", "ogg", "flac")) return AlpinePreviewKind.Media
     if (extension in setOf("doc", "docx", "xls", "xlsx", "ppt", "pptx", "odt", "ods", "odp", "rtf", "epub", "zip", "7z", "gz", "tar")) return AlpinePreviewKind.External
     // Never offer the text editor for a binary file: saving it would corrupt it.
@@ -124,7 +124,7 @@ private class OpenPdf(file: File) : AutoCloseable {
 }
 
 @Composable
-private fun AlpinePdfPreview(file: File) {
+internal fun AlpinePdfPreview(file: File) {
     val opened = remember(file) { runCatching { OpenPdf(file) } }
     val pdf = opened.getOrNull()
     val error = opened.exceptionOrNull()?.message
@@ -152,7 +152,7 @@ private fun AlpinePdfPreview(file: File) {
 }
 
 @Composable
-private fun AlpineImagePreview(file: File) {
+internal fun AlpineImagePreview(file: File) {
     if (file.extension.equals("svg", ignoreCase = true)) {
         LocalMediaWebView(file, media = false)
         return
@@ -208,7 +208,7 @@ private fun AlpineImagePreview(file: File) {
 }
 
 @Composable
-private fun AlpineMediaPreview(file: File) = LocalMediaWebView(file, media = true)
+internal fun AlpineMediaPreview(file: File) = LocalMediaWebView(file, media = true)
 
 @Composable
 private fun LocalMediaWebView(file: File, media: Boolean) {

@@ -6454,23 +6454,24 @@ private fun SharedChatScreen(
                                                 onTransientMessage(attachmentPreviewFailedMessage)
                                             }
                                         }
-                                    } else if (!isSharedWorkspaceFileLink(target)) {
+                                    } else if (!isDeliveryLink(target)) {
                                         val externalTarget = normalizeSharedAssistantLinkTarget(target)
                                         if (!platformServices.openUrl(externalTarget)) {
                                             onTransientMessage(unableToOpenLinkMessage)
                                         }
                                     } else {
                                         scope.launch {
-                                            val path = resolveSharedWorkspacePath(target, runtime.workspaceRoot)
+                                            val path = deliveryFilePath(target, runtime.workspaceRoot)
                                             if (path == null) {
                                                 onTransientMessage(attachmentPreviewFailedMessage)
                                                 return@launch
                                             }
                                             runSharedAppCatching {
-                                                val bytes = runtime.fileSystem.read(path)
+                                                val bytes = runtime.fileSystem.read(path, 128L * 1024 * 1024)
                                                 val name = path.substringAfterLast('/').ifBlank { aetherFileName }
                                                 val mimeType = sharedMimeTypeForPath(path)
-                                                platformServices.exportFile(name, mimeType, bytes)
+                                                if (platformServices.previewFile(name, mimeType, bytes)) null
+                                                else platformServices.exportFile(name, mimeType, bytes)
                                             }.onSuccess { exported ->
                                                 when (exported) {
                                                     true -> onTransientMessage(fileSavedMessage)

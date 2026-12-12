@@ -663,6 +663,7 @@ private fun AetherAppContent(
             onNotificationPermissionRequested()
         }
     }
+    var previewPath by rememberSaveable(uiState.currentSessionId) { mutableStateOf<String?>(null) }
     var pendingSaveTarget by remember { mutableStateOf<PendingSaveTarget?>(null) }
     var pendingSessionExportId by remember { mutableStateOf<String?>(null) }
     var pendingSkillZipCompletion by remember { mutableStateOf<((Boolean) -> Unit)?>(null) }
@@ -1114,18 +1115,13 @@ private fun AetherAppContent(
                         saveAttachmentLauncher.launch(attachment.name)
                     },
                     onOpenLink = { rawLink ->
-                        scope.launch {
-                            handleAssistantLink(
-                                context = context,
-                                rawLink = rawLink,
-                                onSaveWorkspaceFile = { fileLink ->
-                                    pendingSaveTarget = PendingSaveTarget.WorkspaceFile(fileLink)
-                                    saveAttachmentLauncher.launch(
-                                        workspaceFileBridge.resolveWorkspaceDownloadName(fileLink)
-                                    )
-                                },
-                            )
-                        }
+                        handleAssistantLink(
+                            context = context,
+                            rawLink = rawLink,
+                            workspace = currentRuntimeWorkspaceDirectory,
+                            termuxWorkspace = currentWorkspaceDirectory,
+                            onPreview = { previewPath = it },
+                        )
                     },
                     onEditMessage = { messageId ->
                         activeSession?.let { viewModel.startEditingUserMessage(it.id, messageId) }
@@ -1377,6 +1373,17 @@ private fun AetherAppContent(
                 onDownloadAndInstall = viewModel::downloadAndInstallUpdate,
             )
         }
+        previewPath?.let { path ->
+            AssistantFilePreview(
+                path = path,
+                runtime = appRuntime,
+                onClose = { previewPath = null },
+                onSave = {
+                    pendingSaveTarget = PendingSaveTarget.WorkspaceFile(path)
+                    saveAttachmentLauncher.launch(path.substringAfterLast('/'))
+                },
+            )
+        }
         if (showAppDataExportWarning) {
             AlertDialog(
                 onDismissRequest = { showAppDataExportWarning = false },
@@ -1575,19 +1582,23 @@ private fun saveAttachmentToDocument(
     } != null && (expectedSize == null || expectedSize == copiedBytes)
 }.getOrDefault(false)
 
-private suspend fun handleAssistantLink(
+private fun handleAssistantLink(
     context: android.content.Context,
     rawLink: String,
-    onSaveWorkspaceFile: (String) -> Unit,
+    workspace: String,
+    termuxWorkspace: String,
+    onPreview: (String) -> Unit,
 ) {
-    parseAssistantLocalFileLink(rawLink)?.let { localPath ->
-        onSaveWorkspaceFile(localPath)
+    val target = rawLink.trim().removeSurrounding("<", ">")
+    if (isDeliveryLink(target)) {
+        val path = deliveryFilePath(target, workspace, termuxWorkspace)
+        if (path != null) onPreview(path)
+        else Toast.makeText(context, R.string.delivery_outside, Toast.LENGTH_SHORT).show()
         return
     }
-
-    val normalizedLink = normalizeAssistantLink(rawLink)
-    if (looksLikeWorkspaceFileLink(normalizedLink)) {
-        onSaveWorkspaceFile(normalizedLink)
+    val normalizedLink = normalizeAssistantLink(target)
+    if (Uri.parse(normalizedLink).scheme?.lowercase() !in setOf("https", "http", "mailto", "tel")) {
+        Toast.makeText(context, R.string.app_unable_to_open_link, Toast.LENGTH_SHORT).show()
         return
     }
 
@@ -1627,7 +1638,6 @@ internal fun shouldAutoRequestTermuxPermission(
 private fun normalizeAssistantLink(rawLink: String): String {
     val trimmed = rawLink.trim().removeSurrounding("<", ">")
     if (trimmed.isBlank()) return trimmed
-    if (looksLikeWorkspaceFileLink(trimmed)) return trimmed
     if (trimmed.contains("://")) return trimmed
     if (trimmed.startsWith("www.", ignoreCase = true)) {
         return "https://$trimmed"
@@ -1637,15 +1647,6 @@ private fun normalizeAssistantLink(rawLink: String): String {
     } else {
         trimmed
     }
-}
-
-private fun looksLikeWorkspaceFileLink(rawLink: String): Boolean {
-    val trimmed = rawLink.trim()
-    if (trimmed.isBlank()) return false
-    if (trimmed.startsWith("file://", ignoreCase = true)) return true
-    if (trimmed.startsWith("~/")) return true
-    if (trimmed.startsWith("/")) return true
-    return false
 }
 
 private fun resolveConversationModelKey(

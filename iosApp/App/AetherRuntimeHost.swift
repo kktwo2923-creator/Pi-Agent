@@ -915,6 +915,7 @@ final class AetherRuntimeHost: NSObject, NativeRuntimeHost, UIDocumentPickerDele
         guard let presenter = topViewController(), let url = temporaryFile(name: name, bytes: bytes.data) else {
             return false
         }
+        guard QLPreviewController.canPreview(url as NSURL) else { return false }
         previewURL = url
         let controller = QLPreviewController()
         controller.dataSource = self
