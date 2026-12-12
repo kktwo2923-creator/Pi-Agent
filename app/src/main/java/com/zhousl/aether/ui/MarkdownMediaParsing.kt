@@ -23,6 +23,9 @@ internal fun buildMarkdownImageOriginalLinkTarget(
     workspaceDirectory: String?,
 ): String? {
     val normalizedUrl = normalizeMarkdownImageUrl(rawUrl) ?: return null
+    if (isWorkspaceNamespace(normalizedUrl)) {
+        return deliveryFilePath(normalizedUrl, "/workspace")?.let(::buildAssistantLocalFileLink)
+    }
     return when {
         normalizedUrl.startsWith("http://", ignoreCase = true) ||
             normalizedUrl.startsWith("https://", ignoreCase = true) -> normalizedUrl

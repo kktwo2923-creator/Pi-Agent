@@ -2159,7 +2159,9 @@ private suspend fun loadMarkdownImage(
         }
 
         else -> {
-            val localFilePath = parseAssistantLocalFileLink(normalizedUrl)
+            val localFilePath = if (isWorkspaceNamespace(normalizedUrl)) {
+                deliveryFilePath(normalizedUrl, "/workspace") ?: error(readWorkspaceError)
+            } else parseAssistantLocalFileLink(normalizedUrl)
             loadWorkspaceImageBinary(
                 context = context,
                 workspaceFileBridge = workspaceFileBridge,

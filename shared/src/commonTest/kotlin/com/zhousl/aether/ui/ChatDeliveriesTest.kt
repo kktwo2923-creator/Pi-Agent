@@ -46,6 +46,15 @@ class ChatDeliveriesTest {
         }
     }
 
+    @Test fun localActionsAreNotExternalOrPreviewable() {
+        for (url in listOf("minis://settings/x", "MINIS://open_terminal", "twoagent://views/x")) {
+            assertTrue(isWorkspaceNamespace(url))
+            assertNull(deliveryFilePath(url, "/workspace"))
+        }
+        assertFalse(isWorkspaceNamespace("https://example.org"))
+        assertFalse(isWorkspaceNamespace("minis.example.org"))
+    }
+
     @Test fun originalLinkAndAliasPointToOneFile() {
         val index = files("[source](minis://workspace/a%23b.md) [link](twoagent://workspace/a%23b.md) [doc](/workspace/a%23b.md)")
         assertEquals("a#b.md", index.files.single().name)

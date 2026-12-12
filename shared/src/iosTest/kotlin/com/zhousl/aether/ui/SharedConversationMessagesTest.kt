@@ -699,6 +699,9 @@ class SharedConversationMessagesTest {
             "/root/report.pdf",
             resolveSharedWorkspacePath("file:///root/report.pdf", "/workspace"),
         )
+        assertEquals("/workspace/图 #1.png", resolveSharedWorkspacePath("minis://workspace/图%20%231.png", "/workspace"))
+        assertNull(resolveSharedWorkspacePath("twoagent://workspace/%2e%2e/x.png", "/workspace"))
+        assertNull(resolveSharedWorkspacePath("minis://settings/test", "/workspace"))
         assertTrue(isSharedWorkspaceFileLink("file:///workspace/report.pdf"))
         assertTrue(isSharedWorkspaceFileLink("aether-local-file://%2Fworkspace%2Freport.pdf"))
         assertFalse(isSharedWorkspaceFileLink("reports/final.pdf"))

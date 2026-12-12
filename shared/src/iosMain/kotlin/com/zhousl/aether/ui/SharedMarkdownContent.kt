@@ -720,6 +720,9 @@ internal fun sharedMarkdownImageOriginalTarget(
     runtime: MultiplatformLocalRuntime?,
 ): String? {
     val normalized = normalizeSharedMarkdownImageUrl(rawUrl) ?: return null
+    if (isWorkspaceNamespace(normalized)) {
+        return normalized.takeIf { runtime != null && deliveryFilePath(it, runtime.workspaceRoot) != null }
+    }
     return when {
         normalized.startsWith("http://", ignoreCase = true) ||
             normalized.startsWith("https://", ignoreCase = true) -> normalized
@@ -801,6 +804,7 @@ private fun escapeSharedMarkdownHtml(value: String): String = buildString {
 internal fun resolveSharedWorkspacePath(rawTarget: String, workspaceRoot: String): String? {
     val normalized = normalizeSharedMarkdownTarget(rawTarget)
     if (normalized.isBlank() || normalized.startsWith('#')) return null
+    if (isWorkspaceNamespace(normalized)) return deliveryFilePath(normalized, workspaceRoot)
     val isRelative = !normalized.startsWith("aether-local-file://", ignoreCase = true) &&
         !normalized.startsWith("file://", ignoreCase = true) &&
         !normalized.startsWith("~/") &&

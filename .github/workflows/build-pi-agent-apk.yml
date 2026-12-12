@@ -56,7 +56,20 @@ jobs:
           npm run check
           npm test
       - name: Test shared and Android code
-        run: ./gradlew :shared:testDebugUnitTest :app:testDebugUnitTest --stacktrace
+        shell: bash
+        run: |
+          set -euo pipefail
+          if ! ./gradlew :shared:testDebugUnitTest :app:testDebugUnitTest --console=plain --stacktrace 2>&1 | tee "$RUNNER_TEMP/tests.log"; then
+            python3 - <<'PY'
+            import os, pathlib, re
+            lines = (pathlib.Path(os.environ['RUNNER_TEMP']) / 'tests.log').read_text(errors='replace').splitlines()
+            errors = [line for line in lines if line.startswith(('e: ', 'error: ', 'Execution failed for task', '> ')) and not line.startswith('> Task')]
+            for line in errors[:10]:
+                message = line.replace(os.environ['GITHUB_WORKSPACE'] + '/', '').replace('%', '%25')
+                print('::error title=Gradle::' + message[:500])
+            PY
+            exit 1
+          fi
       - name: Build installable development APK
         if: startsWith(github.ref, 'refs/heads/feat/2agent-')
         run: |

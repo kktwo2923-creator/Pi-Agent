@@ -6468,7 +6468,7 @@ private fun SharedChatScreen(
                                                 onTransientMessage(attachmentPreviewFailedMessage)
                                             }
                                         }
-                                    } else if (!isDeliveryLink(target)) {
+                                    } else if (!isDeliveryLink(target) && !isWorkspaceNamespace(target)) {
                                         val externalTarget = normalizeSharedAssistantLinkTarget(target)
                                         if (!platformServices.openUrl(externalTarget)) {
                                             onTransientMessage(unableToOpenLinkMessage)

@@ -9,6 +9,10 @@ private val deliveryExtensions = setOf(
     "kt", "java", "cpp", "patch", "diff", "yaml", "yml", "toml", "ini", "sql", "rs", "swift", "ts",
 )
 
+/** These are local-only namespaces: never forward settings/actions to an external application. */
+fun isWorkspaceNamespace(target: String): Boolean =
+    target.startsWith("minis:", true) || target.startsWith("twoagent:", true)
+
 /** Distinguish a bare domain from a relative link such as report.md before invoking the OS. */
 fun isDeliveryLink(raw: String): Boolean {
     val target = raw.trim().removeSurrounding("<", ">").substringBefore('#').substringBefore('?')
